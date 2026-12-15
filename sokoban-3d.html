@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>學習記錄工作站</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    body {
+      font-family: 'Fredoka', 'Noto Sans+TC', sans-serif;
+      background: linear-gradient(135deg, #f0f9ff 0%, #eef2ff 50%, #fdf4ff 100%);
+      min-height: 100vh;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+  <div id="app" class="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
+    <!-- 頂部標題與快速操作 -->
+    <header class="bg-white/90 backdrop-blur rounded-3xl p-5 shadow-sm border border-indigo-100 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 text-indigo-600 text-xs font-bold mb-1.5">
+          <span>📚</span> <span>PERSONAL LEARNING STATION</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-black text-slate-900">學習記錄工作站</h1>
+        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">追蹤學習進度、行事曆排程、定時提醒鬧鐘與重點筆記</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-export-json" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+          📤 匯出備份
+        </button>
+        <label class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+          📥 匯入備份
+          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btn-new-record" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow transition">
+          ＋ 新增學習記錄
+        </button>
+      </div>
+    </header>
+
+    <!-- 統計摘要列 -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div class="bg-white/90 rounded-2xl p-4 border border-slate-100 shadow-xs">
+        <div class="text-xs font-bold text-slate-400">累計學習時數</div>
+        <div id="stat-total-hours" class="text-2xl font-black text-indigo-600 mt-1">0.0 小時</div>
+      </div>
+      <div class="bg-white/90 rounded-2xl p-4 border border-slate-100 shadow-xs">
+        <div class="text-xs font-bold text-slate-400">學習主題總數</div>
+        <div id="stat-total-count" class="text-2xl font-black text-slate-800 mt-1">0 筆</div>
+      </div>
+      <div class="bg-white/90 rounded-2xl p-4 border border-slate-100 shadow-xs">
+        <div class="text-xs font-bold text-slate-400">平均完成度</div>
+        <div id="stat-avg-progress" class="text-2xl font-black text-emerald-600 mt-1">0%</div>
+      </div>
+      <div class="bg-white/90 rounded-2xl p-4 border border-slate-100 shadow-xs">
+        <div class="text-xs font-bold text-slate-400">進行中／待複習</div>
+        <div id="stat-active-count" class="text-2xl font-black text-amber-500 mt-1">0 項</div>
+      </div>
+    </section>
+
+    <!-- 鬧鐘到點提醒橫幅 -->
+    <div id="alarm-banner" class="hidden bg-amber-400 text-slate-950 rounded-2xl p-4 shadow-md border-2 border-amber-300 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl animate-bounce">⏰</span>
+        <div>
+          <div class="text-xs font-black uppercase tracking-wider">學習提醒鬧鐘響起</div>
+          <div id="alarm-banner-text" class="text-sm sm:text-base font-black">該開始今天的學習囉！</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-snooze-alarm" type="button" class="px-3.5 py-1.5 rounded-xl bg-white/90 hover:bg-white text-slate-900 text-xs font-black transition">
+          延後 5 分鐘
+        </button>
+        <button id="btn-dismiss-alarm" type="button" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black transition">
+          知道了
+        </button>
+      </div>
+    </div>
+
+    <!-- 主內容：左側學習記錄與筆記，右側行事曆與鬧鐘 -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <!-- 左側：篩選與學習記錄清單 -->
+      <section class="lg:col-span-2 space-y-4">
+        <div class="bg-white/90 rounded-2xl p-4 border border-slate-100 shadow-xs flex flex-wrap items-center gap-3">
+          <input id="search-input" type="text" placeholder="搜尋主題、科目或重點筆記..." class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-400" />
+          <select id="filter-subject" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white">
+            <option value="ALL">全部科目</option>
+          </select>
+          <select id="filter-status" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white">
+            <option value="ALL">全部狀態</option>
+            <option value="進行中">進行中</option>
+            <option value="待複習">待複習</option>
+            <option value="已完成">已完成</option>
+          </select>
+        </div>
+
+        <div id="records-list" class="space-y-3"></div>
+      </section>
+
+      <!-- 右側：互動月曆行事曆 & 學習提醒鬧鐘 -->
+      <aside class="space-y-5">
+        <!-- 學習行事曆 -->
+        <div class="bg-white/90 rounded-3xl p-5 border border-slate-100 shadow-xs space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-black text-slate-800">📅 學習行事曆</h2>
+              <p id="calendar-month-label" class="text-xs font-bold text-indigo-600"></p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-prev-month" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold">◀</button>
+              <button id="btn-today-month" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">今天</button>
+              <button id="btn-next-month" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold">▶</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-7 text-center text-[11px] font-bold text-slate-400">
+            <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+          </div>
+          <div id="calendar-grid" class="grid grid-cols-7 gap-1 text-center"></div>
+
+          <div class="pt-3 border-t border-slate-100 space-y-2">
+            <div class="flex items-center justify-between">
+              <span id="selected-date-title" class="text-xs font-black text-slate-700">所選日期記錄</span>
+              <button id="btn-add-on-date" type="button" class="text-xs font-bold text-indigo-600 hover:underline">
+                + 以此日新增記錄
+              </button>
+            </div>
+            <div id="selected-date-records" class="space-y-1.5 text-xs text-slate-600"></div>
+          </div>
+        </div>
+
+        <!-- 學習提醒鬧鐘 -->
+        <div class="bg-white/90 rounded-3xl p-5 border border-slate-100 shadow-xs space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-black text-slate-800">⏰ 學習提醒鬧鐘</h2>
+              <p class="text-xs text-slate-500">目前時間：<span id="live-clock-text" class="font-bold text-slate-700">--:--:--</span></p>
+            </div>
+          </div>
+
+          <form id="alarm-form" class="flex flex-col sm:flex-row lg:flex-col gap-2">
+            <div class="flex gap-2">
+              <input id="alarm-time-input" type="time" required class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-white" />
+              <input id="alarm-label-input" type="text" placeholder="提醒事項（例如：複習單字）" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-indigo-400" />
+            </div>
+            <button type="submit" class="w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition">
+              ＋ 新增鬧鐘提醒
+            </button>
+          </form>
+
+          <div id="alarms-list" class="space-y-2"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 新增／編輯學習記錄 Modal -->
+  <div id="record-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-title" class="text-lg font-black text-slate-800">新增學習記錄</h3>
+        <button id="btn-close-modal" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-bold text-slate-600">✕</button>
+      </div>
+
+      <form id="record-form" class="space-y-3.5">
+        <input type="hidden" id="record-id" />
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">學習主題</label>
+          <input id="record-topic" type="text" required placeholder="例如：Three.js 材質與光影實作" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-400" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">科目／領域</label>
+            <input id="record-subject" type="text" required placeholder="例如：前端開發" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">學習日期</label>
+            <input id="record-date" type="date" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-400" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">投入時數（小時）</label>
+            <input id="record-hours" type="number" step="0.5" min="0.5" max="24" value="1.5" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">完成度（0-100%）</label>
+            <input id="record-progress" type="number" min="0" max="100" value="60" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">狀態</label>
+            <select id="record-status" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold bg-white">
+              <option value="進行中">進行中</option>
+              <option value="待複習">待複習</option>
+              <option value="已完成">已完成</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">重點筆記與心得</label>
+          <textarea id="record-notes" rows="3" placeholder="記錄關鍵觀念、遇到的問題與下一步行動..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-400"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btn-cancel-modal" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">
+            取消
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-black text-white shadow">
+            儲存記錄
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'learning_station_records_v1';
+      const ALARMS_STORAGE_KEY = 'learning_station_alarms_v1';
+
+      function toDateStr(d) {
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      }
+
+      const todayObj = new Date();
+      const todayStr = toDateStr(todayObj);
+
+      const SAMPLE_RECORDS = [
+        {
+          id: 'rec-1',
+          topic: 'Three.js 材質、陰影與相機控制',
+          subject: '3D 網頁開發',
+          date: todayStr,
+          hours: 2.0,
+          progress: 80,
+          status: '進行中',
+          notes: '熟悉 MeshStandardMaterial 粗糙度與環境光搭配，注意 resize 時更新 aspect 與 renderer 尺寸。'
+        },
+        {
+          id: 'rec-2',
+          topic: 'JavaScript 狀態管理與本機儲存設計',
+          subject: '前端工程',
+          date: todayStr,
+          hours: 1.5,
+          progress: 100,
+          status: '已完成',
+          notes: '將資料結構集中管理，並加上 try/catch 避免 localStorage 讀取或解析例外中斷畫面。'
+        }
+      ];
+
+      let records = [];
+      let alarms = [];
+      let calYear = todayObj.getFullYear();
+      let calMonth = todayObj.getMonth();
+      let selectedDate = todayStr;
+      let activeRingingAlarm = null;
+      let lastTriggeredMinuteKey = '';
+      let audioCtx = null;
+
+      function loadData() {
+        try {
+          const rawRec = localStorage.getItem(STORAGE_KEY);
+          records = rawRec ? JSON.parse(rawRec) : SAMPLE_RECORDS.slice();
+          if (!Array.isArray(records)) records = SAMPLE_RECORDS.slice();
+        } catch (err) {
+          records = SAMPLE_RECORDS.slice();
+        }
+
+        try {
+          const rawAlarms = localStorage.getItem(ALARMS_STORAGE_KEY);
+          alarms = rawAlarms ? JSON.parse(rawAlarms) : [
+            { id: 'alm-1', time: '20:30', label: '晚間複習與整理筆記', enabled: true }
+          ];
+          if (!Array.isArray(alarms)) alarms = [];
+        } catch (err) {
+          alarms = [];
+        }
+      }
+
+      function saveRecords() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+        } catch (err) {
+          console.error('儲存學習記錄失敗：', err);
+        }
+      }
+
+      function saveAlarms() {
+        try {
+          localStorage.setItem(ALARMS_STORAGE_KEY, JSON.stringify(alarms));
+        } catch (err) {
+          console.error('儲存鬧鐘失敗：', err);
+        }
+      }
+
+      function playChime() {
+        try {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (!audioCtx) audioCtx = new AudioContext();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+            gain.gain.setValueAtTime(0.08, now + idx * 0.14);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.35);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.14);
+            osc.stop(now + idx * 0.14 + 0.38);
+          });
+        } catch (err) {
+          // 忽略瀏覽器音效限制
+        }
+      }
+
+      function renderStats() {
+        const totalHours = records.reduce((sum, r) => sum + (Number(r.hours) || 0), 0);
+        const avgProg = records.length
+          ? Math.round(records.reduce((sum, r) => sum + (Number(r.progress) || 0), 0) / records.length)
+          : 0;
+        const activeCount = records.filter((r) => r.status !== '已完成').length;
+
+        document.getElementById('stat-total-hours').textContent = `${totalHours.toFixed(1)} 小時`;
+        document.getElementById('stat-total-count').textContent = `${records.length} 筆`;
+        document.getElementById('stat-avg-progress').textContent = `${avgProg}%`;
+        document.getElementById('stat-active-count').textContent = `${activeCount} 項`;
+      }
+
+      function renderSubjectFilter() {
+        const select = document.getElementById('filter-subject');
+        const current = select.value;
+        const subjects = Array.from(new Set(records.map((r) => r.subject).filter(Boolean)));
+        select.innerHTML = '<option value="ALL">全部科目</option>';
+        subjects.forEach((subj) => {
+          const opt = document.createElement('option');
+          opt.value = subj;
+          opt.textContent = subj;
+          select.appendChild(opt);
+        });
+        if (subjects.includes(current)) {
+          select.value = current;
+        }
+      }
+
+      function renderRecords() {
+        const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+        const subjectFilter = document.getElementById('filter-subject').value;
+        const statusFilter = document.getElementById('filter-status').value;
+        const listEl = document.getElementById('records-list');
+
+        const filtered = records.filter((r) => {
+          const matchSubj = subjectFilter === 'ALL' || r.subject === subjectFilter;
+          const matchStatus = statusFilter === 'ALL' || r.status === statusFilter;
+          const hay = `${r.topic || ''} ${r.subject || ''} ${r.notes || ''}`.toLowerCase();
+          const matchKey = !keyword || hay.includes(keyword);
+          return matchSubj && matchStatus && matchKey;
+        });
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = `
+            <div class="bg-white/80 rounded-2xl p-8 text-center border border-dashed border-slate-200 text-slate-400 text-sm">
+              尚無符合條件的學習記錄，點擊右上角「＋ 新增學習記錄」開始建立吧！
+            </div>
+          `;
+          return;
+        }
+
+        const badgeColor = {
+          '已完成': 'bg-emerald-100 text-emerald-700',
+          '進行中': 'bg-indigo-100 text-indigo-700',
+          '待複習': 'bg-amber-100 text-amber-700'
+        };
+
+        listEl.innerHTML = filtered
+          .map((r) => {
+            const prog = Math.max(0, Math.min(100, Number(r.progress) || 0));
+            return `
+              <article class="bg-white/90 rounded-2xl p-4 border border-slate-100 shadow-xs space-y-2.5">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                      <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">${escapeHtml(r.subject || '一般')}</span>
+                      <span class="px-2.5 py-0.5 rounded-full font-bold ${badgeColor[r.status] || 'bg-slate-100 text-slate-600'}">${escapeHtml(r.status || '進行中')}</span>
+                      <span class="text-slate-400 font-medium">${escapeHtml(r.date || '')} · ${Number(r.hours || 0).toFixed(1)}h</span>
+                    </div>
+                    <h3 class="text-base font-black text-slate-800 mt-1">${escapeHtml(r.topic || '')}</h3>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button data-edit-id="${escapeHtml(r.id)}" type="button" class="btn-edit px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-bold">
+                      編輯
+                    </button>
+                    <button data-del-id="${escapeHtml(r.id)}" type="button" class="btn-del px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-xs font-bold">
+                      刪除
+                    </button>
+                  </div>
+                </div>
+                ${r.notes ? `<p class="text-xs text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(r.notes)}</p>` : ''}
+                <div class="pt-1">
+                  <div class="flex justify-between text-[11px] font-bold text-slate-400 mb-1">
+                    <span>完成度</span>
+                    <span>${prog}%</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div class="h-full rounded-full bg-indigo-500 transition-all" style="width: ${prog}%"></div>
+                  </div>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+
+        listEl.querySelectorAll('.btn-edit').forEach((btn) => {
+          btn.addEventListener('click', () => openModal(records.find((x) => x.id === btn.dataset.editId)));
+        });
+        listEl.querySelectorAll('.btn-del').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            records = records.filter((x) => x.id !== btn.dataset.delId);
+            saveRecords();
+            refreshAll();
+          });
+        });
+      }
+
+      function renderCalendar() {
+        const monthLabel = document.getElementById('calendar-month-label');
+        const gridEl = document.getElementById('calendar-grid');
+        monthLabel.textContent = `${calYear} 年 ${calMonth + 1} 月`;
+
+        const firstDay = new Date(calYear, calMonth, 1).getDay();
+        const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+        const hoursByDate = {};
+        records.forEach((r) => {
+          if (!r.date) return;
+          hoursByDate[r.date] = (hoursByDate[r.date] || 0) + (Number(r.hours) || 0);
+        });
+
+        let html = '';
+        for (let i = 0; i < firstDay; i++) {
+          html += '<div class="h-10"></div>';
+        }
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const mStr = String(calMonth + 1).padStart(2, '0');
+          const dStr = String(day).padStart(2, '0');
+          const dateKey = `${calYear}-${mStr}-${dStr}`;
+          const isSelected = dateKey === selectedDate;
+          const isToday = dateKey === todayStr;
+          const hrs = hoursByDate[dateKey] || 0;
+
+          html += `
+            <button data-date="${dateKey}" type="button" class="cal-day h-10 rounded-xl flex flex-col items-center justify-center text-xs font-bold transition ${
+              isSelected
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : isToday
+                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                  : 'hover:bg-slate-100 text-slate-700'
+            }">
+              <span>${day}</span>
+              ${hrs > 0 ? `<span class="text-[9px] leading-none ${isSelected ? 'text-indigo-100' : 'text-emerald-600'}">${hrs}h</span>` : ''}
+            </button>
+          `;
+        }
+
+        gridEl.innerHTML = html;
+        gridEl.querySelectorAll('.cal-day').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedDate = btn.dataset.date;
+            renderCalendar();
+            renderSelectedDateRecords();
+          });
+        });
+
+        renderSelectedDateRecords();
+      }
+
+      function renderSelectedDateRecords() {
+        document.getElementById('selected-date-title').textContent = `${selectedDate} 學習記錄`;
+        const box = document.getElementById('selected-date-records');
+        const dayRecs = records.filter((r) => r.date === selectedDate);
+        if (dayRecs.length === 0) {
+          box.innerHTML = '<div class="text-slate-400 py-1">這天還沒有排程或學習記錄。</div>';
+          return;
+        }
+        box.innerHTML = dayRecs
+          .map(
+            (r) => `
+            <div class="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-700 truncate">${escapeHtml(r.topic)}</span>
+              <span class="text-[11px] font-bold text-indigo-600 shrink-0">${Number(r.hours || 0).toFixed(1)}h</span>
+            </div>
+          `
+          )
+          .join('');
+      }
+
+      function renderAlarms() {
+        const listEl = document.getElementById('alarms-list');
+        if (alarms.length === 0) {
+          listEl.innerHTML = '<div class="text-xs text-slate-400 text-center py-2">尚未設定學習鬧鐘</div>';
+          return;
+        }
+        listEl.innerHTML = alarms
+          .map(
+            (a) => `
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-50 border border-slate-100">
+              <div class="min-w-0">
+                <div class="text-sm font-black text-slate-800">${escapeHtml(a.time)}</div>
+                <div class="text-xs text-slate-500 truncate">${escapeHtml(a.label || '學習提醒')}</div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button data-toggle-alarm="${escapeHtml(a.id)}" type="button" class="btn-toggle-alarm px-2.5 py-1 rounded-lg text-[11px] font-black ${
+                  a.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'
+                }">
+                  ${a.enabled ? '啟用中' : '已關閉'}
+                </button>
+                <button data-del-alarm="${escapeHtml(a.id)}" type="button" class="btn-del-alarm px-2 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-rose-600">
+                  ✕
+                </button>
+              </div>
+            </div>
+          `
+          )
+          .join('');
+
+        listEl.querySelectorAll('.btn-toggle-alarm').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const target = alarms.find((x) => x.id === btn.dataset.toggleAlarm);
+            if (target) {
+              target.enabled = !target.enabled;
+              saveAlarms();
+              renderAlarms();
+            }
+          });
+        });
+
+        listEl.querySelectorAll('.btn-del-alarm').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            alarms = alarms.filter((x) => x.id !== btn.dataset.delAlarm);
+            saveAlarms();
+            renderAlarms();
+          });
+        });
+      }
+
+      function tickClockAndAlarms() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        document.getElementById('live-clock-text').textContent = `${hh}:${mm}:${ss}`;
+
+        const currentHM = `${hh}:${mm}`;
+        const minuteKey = `${toDateStr(now)} ${currentHM}`;
+        if (minuteKey !== lastTriggeredMinuteKey) {
+          const matched = alarms.find((a) => a.enabled && a.time === currentHM);
+          if (matched) {
+            lastTriggeredMinuteKey = minuteKey;
+            triggerAlarmBanner(matched);
+          }
+        }
+      }
+
+      function triggerAlarmBanner(alarm) {
+        activeRingingAlarm = alarm;
+        document.getElementById('alarm-banner-text').textContent = `${alarm.time} — ${alarm.label || '該開始今天的學習囉！'}`;
+        document.getElementById('alarm-banner').classList.remove('hidden');
+        playChime();
+      }
+
+      function openModal(record = null, presetDate = null) {
+        const modal = document.getElementById('record-modal');
+        document.getElementById('modal-title').textContent = record ? '編輯學習記錄' : '新增學習記錄';
+        document.getElementById('record-id').value = record ? record.id : '';
+        document.getElementById('record-topic').value = record ? record.topic : '';
+        document.getElementById('record-subject').value = record ? record.subject : '';
+        document.getElementById('record-date').value = record ? record.date : (presetDate || selectedDate || todayStr);
+        document.getElementById('record-hours').value = record ? record.hours : 1.5;
+        document.getElementById('record-progress').value = record ? record.progress : 60;
+        document.getElementById('record-status').value = record ? record.status : '進行中';
+        document.getElementById('record-notes').value = record ? record.notes : '';
+        modal.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        document.getElementById('record-modal').classList.add('hidden');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function refreshAll() {
+        renderStats();
+        renderSubjectFilter();
+        renderRecords();
+        renderCalendar();
+        renderAlarms();
+      }
+
+      function bindEvents() {
+        document.getElementById('btn-new-record').addEventListener('click', () => openModal(null));
+        document.getElementById('btn-add-on-date').addEventListener('click', () => openModal(null, selectedDate));
+        document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+        document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
+
+        document.getElementById('record-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const idVal = document.getElementById('record-id').value;
+          const payload = {
+            id: idVal || `rec-${Date.now()}`,
+            topic: document.getElementById('record-topic').value.trim(),
+            subject: document.getElementById('record-subject').value.trim() || '一般',
+            date: document.getElementById('record-date').value,
+            hours: parseFloat(document.getElementById('record-hours').value) || 0,
+            progress: Math.max(0, Math.min(100, parseInt(document.getElementById('record-progress').value, 10) || 0)),
+            status: document.getElementById('record-status').value,
+            notes: document.getElementById('record-notes').value.trim()
+          };
+          if (!payload.topic) return;
+
+          if (idVal) {
+            const idx = records.findIndex((x) => x.id === idVal);
+            if (idx !== -1) records[idx] = payload;
+          } else {
+            records.unshift(payload);
+          }
+          if (payload.date) {
+            selectedDate = payload.date;
+          }
+          saveRecords();
+          closeModal();
+          refreshAll();
+        });
+
+        document.getElementById('search-input').addEventListener('input', renderRecords);
+        document.getElementById('filter-subject').addEventListener('change', renderRecords);
+        document.getElementById('filter-status').addEventListener('change', renderRecords);
+
+        document.getElementById('btn-prev-month').addEventListener('click', () => {
+          calMonth -= 1;
+          if (calMonth < 0) {
+            calMonth = 11;
+            calYear -= 1;
+          }
+          renderCalendar();
+        });
+
+        document.getElementById('btn-next-month').addEventListener('click', () => {
+          calMonth += 1;
+          if (calMonth > 11) {
+            calMonth = 0;
+            calYear += 1;
+          }
+          renderCalendar();
+        });
+
+        document.getElementById('btn-today-month').addEventListener('click', () => {
+          calYear = todayObj.getFullYear();
+          calMonth = todayObj.getMonth();
+          selectedDate = todayStr;
+          renderCalendar();
+        });
+
+        document.getElementById('alarm-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const timeVal = document.getElementById('alarm-time-input').value;
+          const labelVal = document.getElementById('alarm-label-input').value.trim();
+          if (!timeVal) return;
+          alarms.push({
+            id: `alm-${Date.now()}`,
+            time: timeVal,
+            label: labelVal || '學習提醒',
+            enabled: true
+          });
+          alarms.sort((a, b) => a.time.localeCompare(b.time));
+          document.getElementById('alarm-label-input').value = '';
+          saveAlarms();
+          renderAlarms();
+        });
+
+        document.getElementById('btn-dismiss-alarm').addEventListener('click', () => {
+          activeRingingAlarm = null;
+          document.getElementById('alarm-banner').classList.add('hidden');
+        });
+
+        document.getElementById('btn-snooze-alarm').addEventListener('click', () => {
+          if (!activeRingingAlarm) return;
+          const [h, m] = activeRingingAlarm.time.split(':').map(Number);
+          const totalMins = (h * 60 + m + 5) % (24 * 60);
+          const nh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+          const nm = String(totalMins % 60).padStart(2, '0');
+          activeRingingAlarm.time = `${nh}:${nm}`;
+          alarms.sort((a, b) => a.time.localeCompare(b.time));
+          saveAlarms();
+          renderAlarms();
+          activeRingingAlarm = null;
+          document.getElementById('alarm-banner').classList.add('hidden');
+        });
+
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify({ records, alarms }, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `learning-station-${todayStr}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        });
+
+        document.getElementById('input-import-json').addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const parsed = JSON.parse(ev.target.result);
+              if (Array.isArray(parsed.records)) {
+                records = parsed.records;
+                saveRecords();
+              }
+              if (Array.isArray(parsed.alarms)) {
+                alarms = parsed.alarms;
+                saveAlarms();
+              }
+              refreshAll();
+            } catch (err) {
+              console.error('匯入 JSON 失敗：', err);
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+      }
+
+      loadData();
+      bindEvents();
+      refreshAll();
+      tickClockAndAlarms();
+      setInterval(tickClockAndAlarms, 1000);
+    })();
+  </script>
+</body>
+</html>

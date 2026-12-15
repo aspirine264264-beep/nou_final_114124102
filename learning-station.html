@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>夢幻積木樂園 3D 推箱子</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js 與 OrbitControls（微縮積木 3D 渲染） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    /* 基礎版面與防誤選設定 */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    input, select, textarea {
+      user-select: text;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.5;
+      background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 55%, #fef3c7 100%);
+    }
+
+    /* 3D 畫布全螢幕容器 */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* 毛玻璃卡片樣式（延續夢幻主題樂園風格） */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 12px 30px -6px rgba(30, 58, 138, 0.14), 0 4px 10px -2px rgba(30, 58, 138, 0.06);
+    }
+
+    /* 玩具立體按鈕質感 */
+    .toy-btn {
+      transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease, background-color 0.16s ease;
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.14);
+      min-height: 44px;
+    }
+    .toy-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 rgba(15, 23, 42, 0.16);
+    }
+    .toy-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.14);
+    }
+    .toy-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(241, 245, 249, 0.6);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+
+    /* 響應式微調：窄螢幕下讓面板不重疊 */
+    @media (max-width: 768px) {
+      #top-hud-left {
+        max-width: calc(100vw - 1.5rem);
+      }
+      #top-hud-right {
+        top: auto;
+        bottom: 6.2rem;
+        right: 0.75rem;
+        left: 0.75rem;
+        max-width: none;
+      }
+      #editor-panel {
+        top: auto;
+        bottom: 0.75rem;
+        right: 0.75rem;
+        left: 0.75rem;
+        width: auto;
+        max-height: 44vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D 場景畫布 -->
+  <div id="canvas-container"></div>
+
+  <!-- 左上角：模式切換、難度與關卡選擇、音效與視角控制 -->
+  <header id="top-hud-left" class="fixed top-3 left-3 z-20 flex flex-col gap-2 max-w-[380px] pointer-events-none">
+    <!-- 樂園標題卡片 -->
+    <div class="glass-panel rounded-3xl px-4 py-3 pointer-events-auto flex items-center justify-between gap-2.5">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-pink-400 via-rose-400 to-amber-400 flex items-center justify-center text-2xl border-2 border-white shrink-0">
+          🎁
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-black text-slate-800 truncate">夢幻積木樂園 3D 推箱子</h1>
+          <p id="level-subtitle" class="text-xs text-slate-500 font-bold truncate">已通過可解性驗證・視角自適應移動 ✨</p>
+        </div>
+      </div>
+      <button id="btn-open-rules" class="toy-btn px-3 py-1.5 rounded-2xl bg-sky-100 hover:bg-sky-200 text-sky-800 text-xs font-black shrink-0" title="查看遊戲規則">
+        📖 規則
+      </button>
+    </div>
+
+    <!-- 三大模式切換：經典闖關 / 限時限步挑戰 / 自訂關卡編輯器 -->
+    <div class="glass-panel p-1.5 rounded-2xl grid grid-cols-3 gap-1 pointer-events-auto">
+      <button data-mode="classic" class="mode-btn py-2 px-2 rounded-xl text-xs font-black transition bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-sm">
+        🧩 經典闖關
+      </button>
+      <button data-mode="challenge" class="mode-btn py-2 px-2 rounded-xl text-xs font-black transition text-slate-600 hover:bg-white/80">
+        ⚡ 限時限步
+      </button>
+      <button data-mode="editor" class="mode-btn py-2 px-2 rounded-xl text-xs font-black transition text-slate-600 hover:bg-white/80">
+        🛠️ 自訂關卡
+      </button>
+    </div>
+
+    <!-- 難度分區與自選關卡列（經典 / 挑戰模式顯示） -->
+    <div id="level-selector-card" class="glass-panel rounded-2xl p-3 pointer-events-auto space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-black text-slate-500">選擇難度分區</span>
+        <span id="cleared-summary-badge" class="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+          已通關 0 / 9
+        </span>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button data-diff="easy" class="diff-btn py-2 px-2 rounded-xl text-xs font-black bg-emerald-500 text-white shadow-sm transition">
+          🌱 簡單
+        </button>
+        <button data-diff="normal" class="diff-btn py-2 px-2 rounded-xl text-xs font-black bg-white/80 text-slate-700 hover:bg-white transition">
+          🎡 普通
+        </button>
+        <button data-diff="hard" class="diff-btn py-2 px-2 rounded-xl text-xs font-black bg-white/80 text-slate-700 hover:bg-white transition">
+          👑 困難
+        </button>
+      </div>
+
+      <!-- 關卡按鈕清單 -->
+      <div id="level-buttons-container" class="grid grid-cols-3 gap-1.5 pt-0.5"></div>
+    </div>
+
+    <!-- 音效開關與視角回正列 -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-toggle-audio" class="glass-panel px-3.5 py-2 rounded-2xl text-xs font-black text-rose-600 hover:bg-white flex items-center gap-1.5">
+        <span>🎵</span> <span id="audio-status-label">音效：開</span>
+      </button>
+      <button id="btn-reset-camera" class="glass-panel px-3.5 py-2 rounded-2xl text-xs font-black text-sky-700 hover:bg-white flex items-center gap-1.5" title="將 3D 鏡頭重設為標準正面俯視">
+        <span>🎥</span> <span>視角回正</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 右上角：即時步數、挑戰倒數與操作控制列 -->
+  <section id="top-hud-right" class="fixed top-3 right-3 z-20 flex flex-col gap-2 w-64 pointer-events-none">
+    <div class="glass-panel rounded-3xl p-3.5 pointer-events-auto space-y-2.5">
+      <div class="flex items-center justify-between border-b border-slate-200/70 pb-2">
+        <div>
+          <div id="current-level-title" class="text-sm font-black text-slate-800">🌱 簡單・第 1 關</div>
+          <div id="current-mode-caption" class="text-[11px] font-bold text-rose-500">經典闖關模式</div>
+        </div>
+        <span id="level-clear-star" class="text-lg" title="通關徽章">☆</span>
+      </div>
+
+      <!-- 步數 / 挑戰限制 / 最佳紀錄 -->
+      <div class="grid grid-cols-2 gap-2 text-center">
+        <div class="bg-white/80 rounded-2xl p-2 border border-slate-200/70">
+          <div id="label-steps-title" class="text-[10px] font-bold text-slate-400">目前步數</div>
+          <div id="stat-steps" class="text-lg font-black text-slate-800">0</div>
+        </div>
+        <div class="bg-white/80 rounded-2xl p-2 border border-slate-200/70">
+          <div id="label-secondary-title" class="text-[10px] font-bold text-slate-400">最佳步數</div>
+          <div id="stat-secondary" class="text-lg font-black text-amber-600">--</div>
+        </div>
+      </div>
+
+      <!-- 挑戰模式專屬剩餘秒數條 -->
+      <div id="challenge-timer-box" class="hidden bg-rose-50 border border-rose-200 rounded-2xl px-3 py-1.5 flex items-center justify-between">
+        <span class="text-xs font-black text-rose-700">⏱️ 剩餘時間</span>
+        <span id="stat-timer" class="text-sm font-black text-rose-600">75s</span>
+      </div>
+
+      <!-- 常用操作按鈕：復原、新隨機局 -->
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-undo" class="toy-btn py-1.5 px-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-black">
+          ↩️ 復原
+        </button>
+        <button id="btn-restart" class="toy-btn py-1.5 px-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-black">
+          🎲 新隨機局
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右側／底部：自訂關卡編輯器面板 -->
+  <aside id="editor-panel" class="hidden fixed top-56 right-3 z-20 w-72 glass-panel rounded-3xl p-4 space-y-3 pointer-events-auto">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-black text-slate-800">🛠️ 樂園關卡編輯器</h2>
+      <span class="text-[11px] font-bold text-slate-500">點擊棋盤擺放</span>
+    </div>
+
+    <!-- 筆刷選擇 -->
+    <div class="grid grid-cols-5 gap-1.5">
+      <button data-brush="floor" class="brush-btn py-2 rounded-xl text-xs font-black bg-amber-400 text-amber-950 flex flex-col items-center gap-0.5">
+        <span>🟩</span><span>草地</span>
+      </button>
+      <button data-brush="wall" class="brush-btn py-2 rounded-xl text-xs font-black bg-white/80 text-slate-700 flex flex-col items-center gap-0.5">
+        <span>🧱</span><span>圍牆</span>
+      </button>
+      <button data-brush="target" class="brush-btn py-2 rounded-xl text-xs font-black bg-white/80 text-slate-700 flex flex-col items-center gap-0.5">
+        <span>⭐</span><span>目標</span>
+      </button>
+      <button data-brush="box" class="brush-btn py-2 rounded-xl text-xs font-black bg-white/80 text-slate-700 flex flex-col items-center gap-0.5">
+        <span>🎁</span><span>箱子</span>
+      </button>
+      <button data-brush="player" class="brush-btn py-2 rounded-xl text-xs font-black bg-white/80 text-slate-700 flex flex-col items-center gap-0.5">
+        <span>🤡</span><span>起點</span>
+      </button>
+    </div>
+
+    <div class="flex items-center justify-between text-xs font-bold text-slate-600 bg-white/75 px-3 py-2 rounded-2xl">
+      <span>棋盤大小</span>
+      <div class="flex gap-1">
+        <button data-grid-size="6" class="grid-size-btn px-2 py-0.5 rounded-lg bg-slate-200 text-slate-800">6×6</button>
+        <button data-grid-size="7" class="grid-size-btn px-2 py-0.5 rounded-lg bg-rose-500 text-white">7×7</button>
+        <button data-grid-size="8" class="grid-size-btn px-2 py-0.5 rounded-lg bg-slate-200 text-slate-800">8×8</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2">
+      <button id="btn-test-custom" class="toy-btn py-2 px-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-black">
+        ▶️ 立刻試玩
+      </button>
+      <button id="btn-clear-custom" class="toy-btn py-2 px-3 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-black">
+        🧹 清空草地
+      </button>
+    </div>
+  </aside>
+
+  <!-- 底部操作提示與標準十字虛擬方向鍵 -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex items-end justify-between gap-2 pointer-events-none">
+    <div id="bottom-tip" class="glass-panel rounded-2xl px-3.5 py-2 text-xs font-bold text-slate-600 pointer-events-auto hidden sm:block">
+      💡 上下左右會自動對齊目前鏡頭方向！「Z」復原、「R」換新局｜也可直接點擊角色旁格子移動
+    </div>
+
+    <!-- 標準十字方向鍵（更直覺好按） -->
+    <div class="glass-panel p-2.5 rounded-3xl pointer-events-auto ml-auto flex flex-col items-center gap-1.5">
+      <button data-dir="up" aria-label="向上移動" class="dpad-btn toy-btn w-11 h-11 rounded-2xl bg-sky-100 hover:bg-sky-200 text-sky-900 font-black text-base flex items-center justify-center">▲</button>
+      <div class="flex items-center gap-1.5">
+        <button data-dir="left" aria-label="向左移動" class="dpad-btn toy-btn w-11 h-11 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-black text-base flex items-center justify-center">◀</button>
+        <button data-dir="down" aria-label="向下移動" class="dpad-btn toy-btn w-11 h-11 rounded-2xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-black text-base flex items-center justify-center">▼</button>
+        <button data-dir="right" aria-label="向右移動" class="dpad-btn toy-btn w-11 h-11 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-900 font-black text-base flex items-center justify-center">▶</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 通關／挑戰失敗結算彈窗 -->
+  <div id="result-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center space-y-4 border-2 border-white">
+      <div id="result-emoji" class="text-5xl">🎉</div>
+      <h2 id="result-title" class="text-xl font-black text-slate-800">關卡挑戰成功！</h2>
+      <p id="result-desc" class="text-xs sm:text-sm font-bold text-slate-600">所有禮物積木都精準送達星星目標點！</p>
+      <div id="result-stats" class="bg-white/80 rounded-2xl p-3 text-xs font-black text-slate-700 flex justify-around"></div>
+      <div class="flex gap-2.5 pt-1">
+        <button id="btn-modal-replay" class="flex-1 toy-btn py-2.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-black">
+          🎲 再抽一局
+        </button>
+        <button id="btn-modal-next" class="flex-1 toy-btn py-2.5 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white text-xs sm:text-sm font-black">
+          下一關 →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 遊戲規則說明彈窗 -->
+  <div id="rules-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 space-y-3.5 border-2 border-white">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-black text-slate-800">📖 夢幻積木 3D 推箱子規則</h2>
+        <button id="btn-close-rules" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-black text-slate-600">✕</button>
+      </div>
+      <ul class="text-xs sm:text-sm text-slate-700 space-y-2 list-disc pl-5 font-medium">
+        <li>操控樂園小丑管理員，將所有<strong>粉紅禮物積木</strong>推到發光的<strong>星星目標點</strong>上即算過關。</li>
+        <li><strong>視角自適應移動</strong>：無論你把 3D 鏡頭轉到哪個角度，按「上／下／左／右」都會往你眼前畫面的對應方向移動！</li>
+        <li><strong>限時限步模式</strong>需在倒數秒數與步數上限內完成；<strong>自訂關卡</strong>可自由設計地圖並立刻試玩。</li>
+        <li>支援鍵盤方向鍵／WASD、右下角十字方向鍵，或直接點擊管理員旁邊的格子移動。</li>
+      </ul>
+      <button id="btn-got-rules" class="w-full toy-btn py-2.5 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-sm font-black">
+        我知道了，開始玩！
+      </button>
+    </div>
+  </div>
+
+  <!-- 輕量提示吐司 -->
+  <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none hidden">
+    <div id="toast-msg" class="glass-panel px-4 py-2 rounded-2xl text-xs font-black text-slate-800 shadow-lg"></div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. 內建 Web Audio API 音效合成器
+     * =========================================================================
+     */
+    const GameAudio = {
+      ctx: null,
+      enabled: true,
+
+      ensureCtx() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      },
+
+      playTone(freq, duration = 0.16, vol = 0.06, type = 'sine') {
+        const ctx = this.ensureCtx();
+        if (!ctx || !freq) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      },
+
+      step(hasPushed) {
+        if (hasPushed) {
+          this.playTone(523.25, 0.14, 0.065, 'triangle');
+          setTimeout(() => this.playTone(659.25, 0.16, 0.055, 'sine'), 55);
+        } else {
+          this.playTone(440, 0.09, 0.035, 'sine');
+        }
+      },
+
+      boxOnTarget() {
+        this.playTone(783.99, 0.18, 0.07, 'sine');
+        setTimeout(() => this.playTone(1046.5, 0.26, 0.07, 'sine'), 80);
+      },
+
+      win() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, i) => setTimeout(() => this.playTone(n, 0.28, 0.08, 'triangle'), i * 110));
+      },
+
+      fail() {
+        this.playTone(311.13, 0.22, 0.07, 'sawtooth');
+        setTimeout(() => this.playTone(233.08, 0.3, 0.07, 'sawtooth'), 140);
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 2. 可解性驗證與「逆向推箱子」隨機關卡產生器
+     * =========================================================================
+     */
+    const DIFFICULTY_META = {
+      easy: {
+        label: '🌱 簡單',
+        gridSize: 6,
+        boxCount: 2,
+        innerWalls: 1,
+        pullSteps: 16,
+        timeLimit: 75,
+        parBonus: 12
+      },
+      normal: {
+        label: '🎡 普通',
+        gridSize: 7,
+        boxCount: 3,
+        innerWalls: 2,
+        pullSteps: 26,
+        timeLimit: 95,
+        parBonus: 16
+      },
+      hard: {
+        label: '👑 困難',
+        gridSize: 7,
+        boxCount: 4,
+        innerWalls: 3,
+        pullSteps: 36,
+        timeLimit: 120,
+        parBonus: 22
+      }
+    };
+
+    const LEVELS_PER_DIFF = 3;
+    const STORAGE_KEY = 'dream_park_sokoban_v3_progress';
+
+    const state = {
+      mode: 'classic', // 'classic' | 'challenge' | 'editor'
+      difficulty: 'easy',
+      levelIndex: 0,
+      rows: 6,
+      cols: 6,
+      walls: new Set(),
+      targets: new Set(),
+      boxes: new Set(),
+      player: { r: 3, c: 3 },
+      history: [],
+      steps: 0,
+      isAnimatingMove: false,
+      isGameEnded: false,
+      timeLeft: 75,
+      maxSteps: 20,
+      editorBrush: 'wall',
+      editorGridSize: 7,
+      customMapData: null,
+      progress: {
+        clearedIds: [],
+        bestSteps: {}
+      }
+    };
+
+    function keyOf(r, c) {
+      return `${r},${c}`;
+    }
+
+    function getLevelSlotId(diff, idx) {
+      return `${diff}-${idx + 1}`;
+    }
+
+    function getLevelSlotTitle(diff, idx) {
+      return `第 ${idx + 1} 關`;
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      const txt = document.getElementById('toast-msg');
+      txt.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => box.classList.add('hidden'), 1800);
+    }
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.progress.clearedIds = Array.isArray(parsed.clearedIds) ? parsed.clearedIds : [];
+          state.progress.bestSteps = parsed.bestSteps && typeof parsed.bestSteps === 'object' ? parsed.bestSteps : {};
+        }
+      } catch (e) {}
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+      } catch (e) {}
+    }
+
+    function canPlayerReach(size, walls, boxes, start, goal) {
+      const startKey = keyOf(start.r, start.c);
+      const goalKey = keyOf(goal.r, goal.c);
+      if (walls.has(startKey) || boxes.has(startKey)) return false;
+      if (walls.has(goalKey) || boxes.has(goalKey)) return false;
+      if (startKey === goalKey) return true;
+
+      const visited = new Set([startKey]);
+      const queue = [start];
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        for (const [dr, dc] of dirs) {
+          const nr = curr.r + dr;
+          const nc = curr.c + dc;
+          const nk = keyOf(nr, nc);
+          if (nr <= 0 || nr >= size - 1 || nc <= 0 || nc >= size - 1) continue;
+          if (visited.has(nk) || walls.has(nk) || boxes.has(nk)) continue;
+          if (nk === goalKey) return true;
+          visited.add(nk);
+          queue.push({ r: nr, c: nc });
+        }
+      }
+      return false;
+    }
+
+    function isBoxInCornerDeadlock(size, walls, targets, boxKey) {
+      if (targets.has(boxKey)) return false;
+      const [r, c] = boxKey.split(',').map(Number);
+      const blockedUp = walls.has(keyOf(r - 1, c));
+      const blockedDown = walls.has(keyOf(r + 1, c));
+      const blockedLeft = walls.has(keyOf(r, c - 1));
+      const blockedRight = walls.has(keyOf(r, c + 1));
+
+      return (blockedUp || blockedDown) && (blockedLeft || blockedRight);
+    }
+
+    function validateLevelPlayable(size, walls, targets, boxes, player) {
+      if (boxes.size === 0 || targets.size !== boxes.size) return false;
+      const unplacedCount = Array.from(boxes).filter((bk) => !targets.has(bk)).length;
+      if (unplacedCount === 0) return false;
+
+      for (const bk of boxes) {
+        if (isBoxInCornerDeadlock(size, walls, targets, bk)) return false;
+        const [br, bc] = bk.split(',').map(Number);
+        const pushSides = [
+          { behind: { r: br - 1, c: bc }, frontKey: keyOf(br + 1, bc) },
+          { behind: { r: br + 1, c: bc }, frontKey: keyOf(br - 1, bc) },
+          { behind: { r: br, c: bc - 1 }, frontKey: keyOf(br, bc + 1) },
+          { behind: { r: br, c: bc + 1 }, frontKey: keyOf(br, bc - 1) }
+        ];
+        const hasValidPushAngle = pushSides.some(({ behind, frontKey }) => {
+          if (behind.r <= 0 || behind.r >= size - 1 || behind.c <= 0 || behind.c >= size - 1) return false;
+          if (walls.has(frontKey) || boxes.has(frontKey)) return false;
+          return canPlayerReach(size, walls, boxes, player, behind);
+        });
+        if (!hasValidPushAngle) return false;
+      }
+
+      return true;
+    }
+
+    function generateRandomSolvableLevel(diffKey, slotIdx) {
+      const cfg = DIFFICULTY_META[diffKey] || DIFFICULTY_META.easy;
+      const size = cfg.gridSize;
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const walls = new Set();
+        for (let i = 0; i < size; i++) {
+          walls.add(keyOf(0, i));
+          walls.add(keyOf(size - 1, i));
+          walls.add(keyOf(i, 0));
+          walls.add(keyOf(i, size - 1));
+        }
+
+        let placedWalls = 0;
+        let guard = 0;
+        while (placedWalls < cfg.innerWalls && guard < 60) {
+          guard++;
+          const r = 2 + Math.floor(Math.random() * Math.max(1, size - 4));
+          const c = 2 + Math.floor(Math.random() * Math.max(1, size - 4));
+          const k = keyOf(r, c);
+          if (!walls.has(k)) {
+            walls.add(k);
+            placedWalls++;
+          }
+        }
+
+        const freeCells = [];
+        for (let r = 1; r < size - 1; r++) {
+          for (let c = 1; c < size - 1; c++) {
+            const k = keyOf(r, c);
+            if (!walls.has(k)) freeCells.push({ r, c, k });
+          }
+        }
+        if (freeCells.length < cfg.boxCount + 2) continue;
+
+        for (let i = freeCells.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [freeCells[i], freeCells[j]] = [freeCells[j], freeCells[i]];
+        }
+
+        const targetCells = freeCells.slice(0, cfg.boxCount);
+        const targets = new Set(targetCells.map((cell) => cell.k));
+        const boxes = new Set(targetCells.map((cell) => cell.k));
+        let player = { r: freeCells[cfg.boxCount].r, c: freeCells[cfg.boxCount].c };
+
+        let pushCount = 0;
+        for (let step = 0; step < cfg.pullSteps; step++) {
+          const shuffled = [...dirs].sort(() => Math.random() - 0.5);
+          for (const [dr, dc] of shuffled) {
+            const nr = player.r + dr;
+            const nc = player.c + dc;
+            const nk = keyOf(nr, nc);
+            if (nr <= 0 || nr >= size - 1 || nc <= 0 || nc >= size - 1) continue;
+            if (walls.has(nk) || boxes.has(nk)) continue;
+
+            const pullBoxR = player.r - dr;
+            const pullBoxC = player.c - dc;
+            const pullBoxKey = keyOf(pullBoxR, pullBoxC);
+            const newBoxKey = keyOf(player.r, player.c);
+
+            if (boxes.has(pullBoxKey) && !isBoxInCornerDeadlock(size, walls, targets, newBoxKey)) {
+              boxes.delete(pullBoxKey);
+              boxes.add(newBoxKey);
+              pushCount++;
+            }
+
+            player = { r: nr, c: nc };
+            break;
+          }
+        }
+
+        if (validateLevelPlayable(size, walls, targets, boxes, player)) {
+          return {
+            id: getLevelSlotId(diffKey, slotIdx),
+            name: getLevelSlotTitle(diffKey, slotIdx),
+            rows: size,
+            cols: size,
+            walls,
+            targets,
+            boxes,
+            player,
+            parSteps: Math.max(14, pushCount * 2 + cfg.boxCount * 5)
+          };
+        }
+      }
+
+      const fallbackWalls = new Set();
+      for (let i = 0; i < size; i++) {
+        fallbackWalls.add(keyOf(0, i));
+        fallbackWalls.add(keyOf(size - 1, i));
+        fallbackWalls.add(keyOf(i, 0));
+        fallbackWalls.add(keyOf(i, size - 1));
+      }
+      const fallbackTargets = new Set();
+      const fallbackBoxes = new Set();
+      for (let b = 0; b < cfg.boxCount; b++) {
+        fallbackTargets.add(keyOf(1, 2 + b));
+        fallbackBoxes.add(keyOf(2, 2 + b));
+      }
+      return {
+        id: getLevelSlotId(diffKey, slotIdx),
+        name: getLevelSlotTitle(diffKey, slotIdx),
+        rows: size,
+        cols: size,
+        walls: fallbackWalls,
+        targets: fallbackTargets,
+        boxes: fallbackBoxes,
+        player: { r: 3, c: 2 },
+        parSteps: cfg.boxCount * 8
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 3. Three.js 微縮積木主題樂園 3D 場景建構與相機方位換算
+     * =========================================================================
+     */
+    let scene, camera, renderer, controls;
+    let worldGroup, boardGroup, entitiesGroup, trainGroup;
+    let playerMesh;
+    const boxMeshes = new Map();
+    const targetMeshes = new Map();
+    const floorTileMeshes = new Map();
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const clock = new THREE.Clock();
+
+    const TILE_SIZE = 1.65;
+    const DEFAULT_CAM_POS = new THREE.Vector3(0, 16.5, 15.5);
+    const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 0.4, 0);
+
+    function createClayMat(hex, roughness = 0.42) {
+      return new THREE.MeshStandardMaterial({
+        color: new THREE.Color(hex),
+        roughness,
+        metalness: 0.04
+      });
+    }
+
+    function cellToWorld(r, c) {
+      const offsetX = -((state.cols - 1) * TILE_SIZE) / 2;
+      const offsetZ = -((state.rows - 1) * TILE_SIZE) / 2;
+      return new THREE.Vector3(offsetX + c * TILE_SIZE, 0, offsetZ + r * TILE_SIZE);
+    }
+
+    /**
+     * 根據目前 3D 鏡頭的水平方位，將螢幕上的「上 / 下 / 左 / 右」自動換算成最貼近直覺的棋盤 (dr, dc)
+     * 避免玩家旋轉鏡頭後，按方向鍵出現上下左右顛倒不協調的問題！
+     */
+    function getCameraAlignedStep(screenDir) {
+      if (!camera || !controls) {
+        const fallback = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+        return fallback[screenDir] || [0, 0];
+      }
+
+      // 相機看向目標點的水平前方向量 (X, Z)
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      if (forward.lengthSq() < 1e-5) {
+        forward.set(0, 0, -1);
+      } else {
+        forward.normalize();
+      }
+
+      // 螢幕右方向量 = forward × worldUp
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+      let desiredVec = new THREE.Vector3();
+      if (screenDir === 'up') desiredVec.copy(forward);
+      else if (screenDir === 'down') desiredVec.copy(forward).negate();
+      else if (screenDir === 'right') desiredVec.copy(right);
+      else if (screenDir === 'left') desiredVec.copy(right).negate();
+
+      // 在世界座標中：+Z 對應 row + 1（下），-Z 對應 row - 1（上），+X 對應 col + 1（右），-X 對應 col - 1（左）
+      if (Math.abs(desiredVec.x) >= Math.abs(desiredVec.z)) {
+        return [0, desiredVec.x >= 0 ? 1 : -1];
+      } else {
+        return [desiredVec.z >= 0 ? 1 : -1, 0];
+      }
+    }
+
+    function resetCameraView(withToast = false) {
+      if (!camera || !controls) return;
+      camera.position.copy(DEFAULT_CAM_POS);
+      controls.target.copy(DEFAULT_CAM_TARGET);
+      controls.update();
+      if (withToast) {
+        showToast('🎥 鏡頭已回正至標準俯視角度');
+      }
+    }
+
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#cbeafe');
+      scene.fog = new THREE.FogExp2('#d8f0ff', 0.012);
+
+      camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 220);
+      camera.position.copy(DEFAULT_CAM_POS);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.maxPolarAngle = Math.PI / 2 - 0.14;
+      controls.minPolarAngle = 0.25;
+      controls.minDistance = 8;
+      controls.maxDistance = 36;
+      controls.target.copy(DEFAULT_CAM_TARGET);
+
+      const hemiLight = new THREE.HemisphereLight('#ffffff', '#86efac', 0.88);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight('#fffbeb', 1.15);
+      sunLight.position.set(16, 26, 14);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      const d = 16;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+
+      worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      boardGroup = new THREE.Group();
+      entitiesGroup = new THREE.Group();
+      worldGroup.add(boardGroup);
+      worldGroup.add(entitiesGroup);
+
+      buildIslandAndTrain();
+    }
+
+    function buildIslandAndTrain() {
+      const island = new THREE.Group();
+
+      const grassDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(13.5, 13.8, 0.65, 44),
+        createClayMat('#86efac', 0.65)
+      );
+      grassDisc.position.y = -0.55;
+      grassDisc.receiveShadow = true;
+      island.add(grassDisc);
+
+      const soilCone = new THREE.Mesh(
+        new THREE.CylinderGeometry(13.4, 8.2, 3.2, 28),
+        createClayMat('#d97706', 0.78)
+      );
+      soilCone.position.y = -2.45;
+      island.add(soilCone);
+
+      const treeSpots = [
+        [-10.2, -9.8], [10.2, -9.8], [-10.5, 9.8], [10.5, 9.8]
+      ];
+      treeSpots.forEach(([tx, tz], idx) => {
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.7, 8), createClayMat('#92400e', 0.7));
+        trunk.position.y = 0.15;
+        const crown = new THREE.Mesh(
+          new THREE.ConeGeometry(0.95, 1.8, 10),
+          createClayMat(idx % 2 === 0 ? '#34d399' : '#4ade80', 0.55)
+        );
+        crown.position.y = 1.25;
+        crown.castShadow = true;
+        tree.add(trunk, crown);
+        tree.position.set(tx, 0, tz);
+        island.add(tree);
+      });
+
+      worldGroup.add(island);
+
+      trainGroup = new THREE.Group();
+      const rail = new THREE.Mesh(
+        new THREE.TorusGeometry(11.6, 0.05, 8, 72),
+        createClayMat('#94a3b8', 0.4)
+      );
+      rail.rotation.x = Math.PI / 2;
+      rail.position.y = -0.15;
+      worldGroup.add(rail);
+
+      const loco = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.48, 1.05), createClayMat('#ff6b8b', 0.35));
+      body.position.y = 0.24;
+      body.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 1.12), createClayMat('#ffffff', 0.35));
+      roof.position.y = 0.52;
+      loco.add(body, roof);
+      trainGroup.add(loco);
+      worldGroup.add(trainGroup);
+    }
+
+    /**
+     * =========================================================================
+     * 4. 關卡載入、3D 棋盤與角色建立、推箱子核心規則
+     * =========================================================================
+     */
+    function applyLevelState(lvlData) {
+      state.rows = lvlData.rows;
+      state.cols = lvlData.cols;
+      state.walls = new Set(lvlData.walls);
+      state.targets = new Set(lvlData.targets);
+      state.boxes = new Set(lvlData.boxes);
+      state.player = { ...lvlData.player };
+      state.history = [];
+      state.steps = 0;
+      state.isGameEnded = false;
+
+      const meta = DIFFICULTY_META[state.difficulty] || DIFFICULTY_META.easy;
+      state.timeLeft = meta.timeLimit;
+      state.maxSteps = (lvlData.parSteps || 20) + meta.parBonus;
+    }
+
+    function parseCustomLines(lines) {
+      const rows = lines.length;
+      const cols = Math.max(...lines.map((l) => l.length));
+      const walls = new Set();
+      const targets = new Set();
+      const boxes = new Set();
+      let player = { r: 1, c: 1 };
+
+      for (let r = 0; r < rows; r++) {
+        const line = lines[r] || '';
+        for (let c = 0; c < cols; c++) {
+          const ch = line[c] || '.';
+          const k = keyOf(r, c);
+          if (ch === '#') walls.add(k);
+          if (ch === '*') targets.add(k);
+          if (ch === '$') boxes.add(k);
+          if (ch === '@') player = { r, c };
+        }
+      }
+      return { rows, cols, walls, targets, boxes, player, parSteps: 35 };
+    }
+
+    function loadLevel() {
+      if (state.mode === 'editor') {
+        if (!state.customMapData) {
+          initDefaultCustomMap(state.editorGridSize);
+        }
+        applyLevelState(parseCustomLines(state.customMapData));
+      } else {
+        const randomLvl = generateRandomSolvableLevel(state.difficulty, state.levelIndex);
+        applyLevelState(randomLvl);
+      }
+      rebuildBoardAndEntities();
+      updateHUD();
+      document.getElementById('result-modal').classList.add('hidden');
+    }
+
+    function initDefaultCustomMap(size) {
+      const lines = [];
+      for (let r = 0; r < size; r++) {
+        let rowStr = '';
+        for (let c = 0; c < size; c++) {
+          if (r === 0 || c === 0 || r === size - 1 || c === size - 1) {
+            rowStr += '#';
+          } else {
+            rowStr += '.';
+          }
+        }
+        lines.push(rowStr);
+      }
+      const mid = Math.floor(size / 2);
+      const putChar = (r, c, ch) => {
+        const arr = lines[r].split('');
+        arr[c] = ch;
+        lines[r] = arr.join('');
+      };
+      putChar(mid, mid, '@');
+      putChar(mid, mid - 1, '$');
+      putChar(mid, 1, '*');
+      state.customMapData = lines;
+    }
+
+    function rebuildBoardAndEntities() {
+      while (boardGroup.children.length > 0) boardGroup.remove(boardGroup.children[0]);
+      while (entitiesGroup.children.length > 0) entitiesGroup.remove(entitiesGroup.children[0]);
+      floorTileMeshes.clear();
+      targetMeshes.clear();
+      boxMeshes.clear();
+
+      const padW = state.cols * TILE_SIZE + 0.9;
+      const padD = state.rows * TILE_SIZE + 0.9;
+      const tray = new THREE.Mesh(
+        new THREE.BoxGeometry(padW, 0.35, padD),
+        createClayMat('#fffbeb', 0.45)
+      );
+      tray.position.y = -0.18;
+      tray.receiveShadow = true;
+      boardGroup.add(tray);
+
+      const wallMat = createClayMat('#fb923c', 0.4);
+      const targetMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#fbbf24'),
+        emissive: new THREE.Color('#f59e0b'),
+        emissiveIntensity: 0.35,
+        roughness: 0.3
+      });
+
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          const k = keyOf(r, c);
+          const pos = cellToWorld(r, c);
+
+          const tile = new THREE.Mesh(
+            new THREE.BoxGeometry(TILE_SIZE - 0.12, 0.14, TILE_SIZE - 0.12),
+            createClayMat((r + c) % 2 === 0 ? '#bbf7d0' : '#a7f3d0', 0.6)
+          );
+          tile.position.set(pos.x, 0.05, pos.z);
+          tile.receiveShadow = true;
+          tile.userData = { r, c };
+          boardGroup.add(tile);
+          floorTileMeshes.set(k, tile);
+
+          if (state.walls.has(k)) {
+            const wall = new THREE.Mesh(
+              new THREE.BoxGeometry(TILE_SIZE - 0.16, 1.15, TILE_SIZE - 0.16),
+              wallMat
+            );
+            wall.position.set(pos.x, 0.68, pos.z);
+            wall.castShadow = true;
+            wall.receiveShadow = true;
+            entitiesGroup.add(wall);
+          }
+
+          if (state.targets.has(k)) {
+            const tGroup = new THREE.Group();
+            const ring = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.46, 0.52, 0.08, 18),
+              targetMat
+            );
+            ring.position.y = 0.14;
+            const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), targetMat);
+            star.position.y = 0.36;
+            tGroup.add(ring, star);
+            tGroup.position.set(pos.x, 0, pos.z);
+            entitiesGroup.add(tGroup);
+            targetMeshes.set(k, tGroup);
+          }
+        }
+      }
+
+      state.boxes.forEach((k) => {
+        const [r, c] = k.split(',').map(Number);
+        const pos = cellToWorld(r, c);
+        const boxGroup = createGiftBoxMesh(state.targets.has(k));
+        boxGroup.position.set(pos.x, 0.12, pos.z);
+        entitiesGroup.add(boxGroup);
+        boxMeshes.set(k, boxGroup);
+      });
+
+      playerMesh = createPlayerMesh();
+      const pPos = cellToWorld(state.player.r, state.player.c);
+      playerMesh.position.set(pPos.x, 0.12, pPos.z);
+      entitiesGroup.add(playerMesh);
+    }
+
+    function createGiftBoxMesh(isOnTarget) {
+      const g = new THREE.Group();
+      const boxColor = isOnTarget ? '#34d399' : '#ff6b8b';
+      const ribbonColor = isOnTarget ? '#fef08a' : '#fbbf24';
+
+      const cube = new THREE.Mesh(
+        new THREE.BoxGeometry(TILE_SIZE * 0.68, TILE_SIZE * 0.68, TILE_SIZE * 0.68),
+        createClayMat(boxColor, 0.35)
+      );
+      cube.position.y = TILE_SIZE * 0.34;
+      cube.castShadow = true;
+      cube.receiveShadow = true;
+
+      const ribbonA = new THREE.Mesh(
+        new THREE.BoxGeometry(TILE_SIZE * 0.72, TILE_SIZE * 0.7, 0.18),
+        createClayMat(ribbonColor, 0.3)
+      );
+      ribbonA.position.y = TILE_SIZE * 0.34;
+
+      const ribbonB = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, TILE_SIZE * 0.7, TILE_SIZE * 0.72),
+        createClayMat(ribbonColor, 0.3)
+      );
+      ribbonB.position.y = TILE_SIZE * 0.34;
+
+      g.add(cube, ribbonA, ribbonB);
+      return g;
+    }
+
+    function createPlayerMesh() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.38, 0.68, 14), createClayMat('#38bdf8', 0.38));
+      body.position.y = 0.34;
+      body.castShadow = true;
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 14), createClayMat('#ffedd5', 0.4));
+      head.position.y = 0.86;
+      head.castShadow = true;
+
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.46, 12), createClayMat('#f43f5e', 0.35));
+      hat.position.y = 1.26;
+      hat.castShadow = true;
+
+      // 加上可愛眼睛與鼻頭，讓角色面朝方向一眼清楚辨識
+      const eyeMat = createClayMat('#1e293b', 0.2);
+      const noseMat = createClayMat('#f43f5e', 0.25);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+      eyeL.position.set(-0.1, 0.9, 0.26);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+      eyeR.position.set(0.1, 0.9, 0.26);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), noseMat);
+      nose.position.set(0, 0.84, 0.3);
+
+      g.add(body, head, hat, eyeL, eyeR, nose);
+      return g;
+    }
+
+    function tryMove(dr, dc) {
+      if (state.isGameEnded || state.isAnimatingMove) return;
+
+      const nr = state.player.r + dr;
+      const nc = state.player.c + dc;
+      const nextKey = keyOf(nr, nc);
+
+      if (nr < 0 || nr >= state.rows || nc < 0 || nc >= state.cols) return;
+      if (state.walls.has(nextKey)) return;
+
+      let pushedFrom = null;
+      let pushedTo = null;
+
+      if (state.boxes.has(nextKey)) {
+        const br = nr + dr;
+        const bc = nc + dc;
+        const boxNextKey = keyOf(br, bc);
+        if (br < 0 || br >= state.rows || bc < 0 || bc >= state.cols) return;
+        if (state.walls.has(boxNextKey) || state.boxes.has(boxNextKey)) return;
+
+        pushedFrom = nextKey;
+        pushedTo = boxNextKey;
+      }
+
+      state.history.push({
+        player: { ...state.player },
+        boxes: Array.from(state.boxes),
+        steps: state.steps
+      });
+
+      playerMesh.rotation.y = Math.atan2(dc, dr);
+      state.player = { r: nr, c: nc };
+      state.steps += 1;
+
+      if (pushedFrom && pushedTo) {
+        state.boxes.delete(pushedFrom);
+        state.boxes.add(pushedTo);
+
+        const movingBoxMesh = boxMeshes.get(pushedFrom);
+        boxMeshes.delete(pushedFrom);
+        boxMeshes.set(pushedTo, movingBoxMesh);
+
+        const targetPos = cellToWorld(nr + dr, nc + dc);
+        animateMeshTo(movingBoxMesh, targetPos.x, 0.12, targetPos.z, 130);
+
+        if (state.targets.has(pushedTo)) {
+          GameAudio.boxOnTarget();
+          replaceBoxAppearance(movingBoxMesh, true);
+        } else {
+          GameAudio.step(true);
+          replaceBoxAppearance(movingBoxMesh, false);
+        }
+      } else {
+        GameAudio.step(false);
+      }
+
+      const pPos = cellToWorld(nr, nc);
+      state.isAnimatingMove = true;
+      animateMeshTo(playerMesh, pPos.x, 0.12, pPos.z, 130, () => {
+        state.isAnimatingMove = false;
+        updateHUD();
+        checkWinOrLose();
+      });
+    }
+
+    function moveByScreenDirection(screenDir) {
+      const [dr, dc] = getCameraAlignedStep(screenDir);
+      tryMove(dr, dc);
+    }
+
+    function replaceBoxAppearance(boxGroup, isOnTarget) {
+      const boxColor = isOnTarget ? '#34d399' : '#ff6b8b';
+      const ribbonColor = isOnTarget ? '#fef08a' : '#fbbf24';
+      if (boxGroup.children[0]) boxGroup.children[0].material.color.set(boxColor);
+      if (boxGroup.children[1]) boxGroup.children[1].material.color.set(ribbonColor);
+      if (boxGroup.children[2]) boxGroup.children[2].material.color.set(ribbonColor);
+    }
+
+    function animateMeshTo(mesh, tx, ty, tz, durationMs, onDone) {
+      if (!mesh) {
+        if (onDone) onDone();
+        return;
+      }
+      const startX = mesh.position.x;
+      const startY = mesh.position.y;
+      const startZ = mesh.position.z;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const p = Math.min(1, (now - startTime) / durationMs);
+        const ease = 1 - Math.pow(1 - p, 2);
+        mesh.position.x = startX + (tx - startX) * ease;
+        mesh.position.z = startZ + (tz - startZ) * ease;
+        mesh.position.y = ty + Math.sin(p * Math.PI) * 0.14;
+        if (p < 1) {
+          requestAnimationFrame(tick);
+        } else {
+          mesh.position.set(tx, ty, tz);
+          if (onDone) onDone();
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function undoMove() {
+      if (state.isGameEnded || state.history.length === 0 || state.isAnimatingMove) return;
+      const prev = state.history.pop();
+      state.player = { ...prev.player };
+      state.boxes = new Set(prev.boxes);
+      state.steps = prev.steps;
+      rebuildBoardAndEntities();
+      updateHUD();
+    }
+
+    function checkWinOrLose() {
+      const allTargetsCovered =
+        state.targets.size > 0 &&
+        Array.from(state.targets).every((tk) => state.boxes.has(tk));
+
+      if (allTargetsCovered) {
+        state.isGameEnded = true;
+        GameAudio.win();
+
+        if (state.mode !== 'editor') {
+          const slotId = getLevelSlotId(state.difficulty, state.levelIndex);
+          if (!state.progress.clearedIds.includes(slotId)) {
+            state.progress.clearedIds.push(slotId);
+          }
+          const prevBest = state.progress.bestSteps[slotId];
+          if (!prevBest || state.steps < prevBest) {
+            state.progress.bestSteps[slotId] = state.steps;
+          }
+          saveProgress();
+          renderLevelSelector();
+        }
+
+        openResultModal(
+          true,
+          '🎉 關卡挑戰成功！',
+          `你花了 ${state.steps} 步就把所有禮物積木送達目標點！`,
+          `完成步數：${state.steps} 步`
+        );
+        return;
+      }
+
+      if (state.mode === 'challenge' && state.steps >= state.maxSteps) {
+        state.isGameEnded = true;
+        GameAudio.fail();
+        openResultModal(
+          false,
+          '😅 步數用完囉！',
+          `這關挑戰限制 ${state.maxSteps} 步，可以按「復原」或「再抽一局」調整路線！`,
+          `已走步數：${state.steps} / ${state.maxSteps}`
+        );
+      }
+    }
+
+    function openResultModal(isWin, title, desc, statText) {
+      document.getElementById('result-emoji').textContent = isWin ? '🎉' : '⏳';
+      document.getElementById('result-title').textContent = title;
+      document.getElementById('result-desc').textContent = desc;
+      document.getElementById('result-stats').innerHTML = `<span>${statText}</span>`;
+
+      const nextBtn = document.getElementById('btn-modal-next');
+      if (state.mode === 'editor') {
+        nextBtn.classList.add('hidden');
+      } else {
+        nextBtn.classList.remove('hidden');
+        nextBtn.textContent = state.levelIndex < LEVELS_PER_DIFF - 1 ? '下一關 →' : '下一難度 →';
+      }
+      document.getElementById('result-modal').classList.remove('hidden');
+    }
+
+    function goToNextLevel() {
+      document.getElementById('result-modal').classList.add('hidden');
+      if (state.levelIndex < LEVELS_PER_DIFF - 1) {
+        state.levelIndex += 1;
+      } else {
+        const order = ['easy', 'normal', 'hard'];
+        const nextDiffIdx = (order.indexOf(state.difficulty) + 1) % order.length;
+        state.difficulty = order[nextDiffIdx];
+        state.levelIndex = 0;
+        showToast(`進入「${DIFFICULTY_META[state.difficulty].label}」分區！`);
+      }
+      renderDifficultyAndLevels();
+      loadLevel();
+    }
+
+    /**
+     * =========================================================================
+     * 5. 介面更新與自訂關卡編輯器邏輯
+     * =========================================================================
+     */
+    function updateHUD() {
+      const isChallenge = state.mode === 'challenge';
+      const isEditor = state.mode === 'editor';
+
+      document.getElementById('stat-steps').textContent = state.steps;
+      document.getElementById('challenge-timer-box').classList.toggle('hidden', !isChallenge);
+      document.getElementById('stat-timer').textContent = `${state.timeLeft}s`;
+
+      if (isChallenge) {
+        document.getElementById('label-secondary-title').textContent = '步數上限';
+        document.getElementById('stat-secondary').textContent = `${Math.max(0, state.maxSteps - state.steps)} 剩`;
+      } else {
+        document.getElementById('label-secondary-title').textContent = '最佳步數';
+        if (isEditor) {
+          document.getElementById('stat-secondary').textContent = '自訂';
+        } else {
+          const slotId = getLevelSlotId(state.difficulty, state.levelIndex);
+          const best = state.progress.bestSteps[slotId];
+          document.getElementById('stat-secondary').textContent = best ? `${best} 步` : '--';
+        }
+      }
+
+      if (isEditor) {
+        document.getElementById('current-level-title').textContent = '🛠️ 自訂樂園關卡';
+        document.getElementById('current-mode-caption').textContent = '點擊草地可放置所選積木';
+        document.getElementById('level-clear-star').textContent = '🎨';
+      } else {
+        const diffMeta = DIFFICULTY_META[state.difficulty];
+        const slotId = getLevelSlotId(state.difficulty, state.levelIndex);
+        document.getElementById('current-level-title').textContent = `${diffMeta.label}・${getLevelSlotTitle(state.difficulty, state.levelIndex)}`;
+        document.getElementById('current-mode-caption').textContent = isChallenge ? '⚡ 限時限步挑戰中' : '🧩 經典闖關解謎';
+        const isCleared = state.progress.clearedIds.includes(slotId);
+        document.getElementById('level-clear-star').textContent = isCleared ? '⭐' : '☆';
+      }
+    }
+
+    function renderDifficultyAndLevels() {
+      document.querySelectorAll('.diff-btn').forEach((btn) => {
+        const active = btn.dataset.diff === state.difficulty;
+        btn.className = `diff-btn py-2 px-2 rounded-xl text-xs font-black transition ${
+          active ? 'bg-emerald-500 text-white shadow-sm' : 'bg-white/80 text-slate-700 hover:bg-white'
+        }`;
+      });
+      renderLevelSelector();
+    }
+
+    function renderLevelSelector() {
+      const container = document.getElementById('level-buttons-container');
+      container.innerHTML = '';
+
+      for (let idx = 0; idx < LEVELS_PER_DIFF; idx++) {
+        const slotId = getLevelSlotId(state.difficulty, idx);
+        const isCurrent = idx === state.levelIndex;
+        const isCleared = state.progress.clearedIds.includes(slotId);
+        const btn = document.createElement('button');
+        btn.className = `py-2 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1 ${
+          isCurrent
+            ? 'bg-rose-500 text-white shadow-sm'
+            : isCleared
+            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+            : 'bg-white/80 text-slate-700 hover:bg-white'
+        }`;
+        btn.textContent = `${isCleared ? '⭐ ' : ''}${getLevelSlotTitle(state.difficulty, idx)}`;
+        btn.addEventListener('click', () => {
+          state.levelIndex = idx;
+          renderLevelSelector();
+          loadLevel();
+          showToast(`已隨機產生「${getLevelSlotTitle(state.difficulty, idx)}」！`);
+        });
+        container.appendChild(btn);
+      }
+
+      const totalSlots = Object.keys(DIFFICULTY_META).length * LEVELS_PER_DIFF;
+      document.getElementById('cleared-summary-badge').textContent =
+        `已通關 ${state.progress.clearedIds.length} / ${totalSlots}`;
+    }
+
+    function setGameMode(newMode) {
+      state.mode = newMode;
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        const active = btn.dataset.mode === newMode;
+        btn.className = `mode-btn py-2 px-2 rounded-xl text-xs font-black transition ${
+          active
+            ? 'bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-sm'
+            : 'text-slate-600 hover:bg-white/80'
+        }`;
+      });
+
+      document.getElementById('level-selector-card').classList.toggle('hidden', newMode === 'editor');
+      document.getElementById('editor-panel').classList.toggle('hidden', newMode !== 'editor');
+
+      if (newMode === 'editor' && !state.customMapData) {
+        initDefaultCustomMap(state.editorGridSize);
+      }
+      loadLevel();
+    }
+
+    function applyEditorBrushAt(r, c) {
+      if (state.mode !== 'editor') return;
+      if (r === 0 || c === 0 || r === state.rows - 1 || c === state.cols - 1) {
+        showToast('最外圈圍牆建議保留，避免箱子掉出樂園喔！');
+        return;
+      }
+
+      const k = keyOf(r, c);
+      const brush = state.editorBrush;
+
+      state.walls.delete(k);
+      state.targets.delete(k);
+      state.boxes.delete(k);
+
+      if (brush === 'wall') {
+        state.walls.add(k);
+      } else if (brush === 'target') {
+        state.targets.add(k);
+      } else if (brush === 'box') {
+        state.boxes.add(k);
+      } else if (brush === 'player') {
+        state.player = { r, c };
+      }
+
+      const lines = [];
+      for (let rr = 0; rr < state.rows; rr++) {
+        let s = '';
+        for (let cc = 0; cc < state.cols; cc++) {
+          const kk = keyOf(rr, cc);
+          if (state.walls.has(kk)) s += '#';
+          else if (state.player.r === rr && state.player.c === cc) s += '@';
+          else if (state.boxes.has(kk)) s += '$';
+          else if (state.targets.has(kk)) s += '*';
+          else s += '.';
+        }
+        lines.push(s);
+      }
+      state.customMapData = lines;
+      rebuildBoardAndEntities();
+    }
+
+    /**
+     * =========================================================================
+     * 6. 互動事件（支援視角自適應方向鍵與滑動手勢）
+     * =========================================================================
+     */
+    function bindEvents() {
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setGameMode(btn.dataset.mode));
+      });
+
+      document.querySelectorAll('.diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.difficulty = btn.dataset.diff;
+          state.levelIndex = 0;
+          renderDifficultyAndLevels();
+          loadLevel();
+          showToast(`已切換至「${DIFFICULTY_META[state.difficulty].label}」並產生新隨機局！`);
+        });
+      });
+
+      document.getElementById('btn-toggle-audio').addEventListener('click', () => {
+        GameAudio.enabled = !GameAudio.enabled;
+        document.getElementById('audio-status-label').textContent = GameAudio.enabled ? '音效：開' : '音效：關';
+        showToast(GameAudio.enabled ? '已開啟遊戲提示音' : '已靜音');
+      });
+
+      document.getElementById('btn-reset-camera').addEventListener('click', () => {
+        resetCameraView(true);
+      });
+
+      document.getElementById('btn-undo').addEventListener('click', undoMove);
+      document.getElementById('btn-restart').addEventListener('click', () => {
+        loadLevel();
+        showToast(state.mode === 'editor' ? '已重設自訂關卡' : '🎲 已重新抽出一組可解隨機關卡！');
+      });
+
+      document.querySelectorAll('.dpad-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          moveByScreenDirection(btn.dataset.dir);
+        });
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+          e.preventDefault();
+        }
+        const key = e.key.toLowerCase();
+        if (key === 'arrowup' || key === 'w') moveByScreenDirection('up');
+        else if (key === 'arrowdown' || key === 's') moveByScreenDirection('down');
+        else if (key === 'arrowleft' || key === 'a') moveByScreenDirection('left');
+        else if (key === 'arrowright' || key === 'd') moveByScreenDirection('right');
+        else if (key === 'z') undoMove();
+        else if (key === 'c') resetCameraView(true);
+        else if (key === 'r') {
+          loadLevel();
+          showToast('🎲 已換一組可解隨機關卡！');
+        }
+      });
+
+      let downX = 0;
+      let downY = 0;
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', (e) => {
+        downX = e.clientX;
+        downY = e.clientY;
+      });
+      dom.addEventListener('pointerup', (e) => {
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+        const rect = dom.getBoundingClientRect();
+        pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(Array.from(floorTileMeshes.values()), false);
+        if (hits.length === 0) return;
+
+        const { r, c } = hits[0].object.userData;
+        if (typeof r !== 'number' || typeof c !== 'number') return;
+
+        if (state.mode === 'editor') {
+          applyEditorBrushAt(r, c);
+        } else {
+          const dr = r - state.player.r;
+          const dc = c - state.player.c;
+          if (Math.abs(dr) + Math.abs(dc) === 1) {
+            tryMove(dr, dc);
+          }
+        }
+      });
+
+      document.querySelectorAll('.brush-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.editorBrush = btn.dataset.brush;
+          document.querySelectorAll('.brush-btn').forEach((b) => {
+            const act = b.dataset.brush === state.editorBrush;
+            b.className = `brush-btn py-2 rounded-xl text-xs font-black flex flex-col items-center gap-0.5 ${
+              act ? 'bg-amber-400 text-amber-950' : 'bg-white/80 text-slate-700'
+            }`;
+          });
+        });
+      });
+
+      document.querySelectorAll('.grid-size-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sz = Number(btn.dataset.gridSize);
+          state.editorGridSize = sz;
+          document.querySelectorAll('.grid-size-btn').forEach((b) => {
+            const act = Number(b.dataset.gridSize) === sz;
+            b.className = `grid-size-btn px-2 py-0.5 rounded-lg ${
+              act ? 'bg-rose-500 text-white' : 'bg-slate-200 text-slate-800'
+            }`;
+          });
+          initDefaultCustomMap(sz);
+          loadLevel();
+        });
+      });
+
+      document.getElementById('btn-clear-custom').addEventListener('click', () => {
+        initDefaultCustomMap(state.editorGridSize);
+        loadLevel();
+        showToast('已重設為空白草地關卡');
+      });
+
+      document.getElementById('btn-test-custom').addEventListener('click', () => {
+        if (state.boxes.size === 0 || state.targets.size === 0) {
+          showToast('請至少放 1 個「🎁 箱子」與 1 個「⭐ 目標」再試玩喔！');
+          return;
+        }
+        state.history = [];
+        state.steps = 0;
+        state.isGameEnded = false;
+        updateHUD();
+        showToast('開始試玩自訂關卡！快把箱子推到星星點吧');
+      });
+
+      document.getElementById('btn-modal-replay').addEventListener('click', loadLevel);
+      document.getElementById('btn-modal-next').addEventListener('click', goToNextLevel);
+      document.getElementById('btn-open-rules').addEventListener('click', () => {
+        document.getElementById('rules-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-rules').addEventListener('click', () => {
+        document.getElementById('rules-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-got-rules').addEventListener('click', () => {
+        document.getElementById('rules-modal').classList.add('hidden');
+      });
+
+      setInterval(() => {
+        if (state.mode !== 'challenge' || state.isGameEnded) return;
+        if (state.timeLeft > 0) {
+          state.timeLeft -= 1;
+          document.getElementById('stat-timer').textContent = `${state.timeLeft}s`;
+          if (state.timeLeft === 0) {
+            state.isGameEnded = true;
+            GameAudio.fail();
+            openResultModal(false, '⏰ 時間到囉！', '挑戰模式倒數結束，再抽一局抓準路線吧！', `完成步數：${state.steps} 步`);
+          }
+        }
+      }, 1000);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 7. 主動畫迴圈
+     * =========================================================================
+     */
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      controls.update();
+
+      if (trainGroup) {
+        const angle = t * 0.25;
+        const r = 11.6;
+        trainGroup.position.set(Math.cos(angle) * r, -0.1, Math.sin(angle) * r);
+        trainGroup.rotation.y = -angle;
+      }
+
+      targetMeshes.forEach((tg) => {
+        if (tg.children[1]) {
+          tg.children[1].rotation.y = t * 2.2;
+          tg.children[1].position.y = 0.36 + Math.sin(t * 3) * 0.06;
+        }
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadProgress();
+      initThree();
+      bindEvents();
+      renderDifficultyAndLevels();
+      loadLevel();
+      animate();
+    });
+  </script>
+</body>
+</html>

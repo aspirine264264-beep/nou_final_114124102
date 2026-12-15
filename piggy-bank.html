@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>🐷 夢幻積木夢想撲滿 — 簡易每月收支與存錢目標追蹤站</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+      background: linear-gradient(155deg, #fffdf7 0%, #fef9e7 40%, #f0f9ff 78%, #fff1f2 100%);
+      color: #1e293b;
+      overflow-x: hidden;
+    }
+
+    /* 立體積木圓角卡片 */
+    .brick-card {
+      background: rgba(255, 255, 255, 0.95);
+      border: 3px solid #ffffff;
+      border-radius: 1.75rem;
+      box-shadow:
+        0 9px 0 rgba(203, 213, 225, 0.52),
+        0 18px 34px -8px rgba(30, 58, 138, 0.11);
+    }
+
+    /* 玩具立體按鍵質感 */
+    .toy-btn {
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, background-color 0.15s ease;
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.14);
+      user-select: none;
+    }
+    .toy-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 rgba(15, 23, 42, 0.16);
+    }
+    .toy-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.14);
+    }
+
+    /* 積木進度條方塊光澤 */
+    .brick-block-seg {
+      position: relative;
+      transition: all 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 0 rgba(15, 23, 42, 0.14);
+    }
+    .brick-block-seg::after {
+      content: '';
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 42%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.5);
+    }
+
+    /* 金幣跳躍動畫 */
+    @keyframes coinHop {
+      0% { transform: translate(-50%, 0) scale(0.7) rotateY(0deg); opacity: 0; }
+      25% { opacity: 1; }
+      55% { transform: translate(-50%, -44px) scale(1.18) rotateY(180deg); opacity: 1; }
+      100% { transform: translate(-50%, -8px) scale(0.85) rotateY(360deg); opacity: 0; }
+    }
+    .floating-coin {
+      position: absolute;
+      left: 50%;
+      top: -8px;
+      pointer-events: none;
+      animation: coinHop 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      z-index: 30;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(241, 245, 249, 0.8);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-6">
+
+  <!-- 全螢幕彩色紙屑畫布（達成 100% 目標慶祝） -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+  <div class="max-w-6xl mx-auto space-y-6">
+    <!-- 1. 頂部標題列 -->
+    <header class="brick-card px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-rose-300 via-amber-200 to-emerald-200 flex items-center justify-center text-3xl border-2 border-white shadow-inner shrink-0">
+          🐷
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-xl sm:text-3xl font-black text-slate-800 tracking-tight truncate">
+            🐷 夢幻積木夢想撲滿
+          </h1>
+          <p class="text-xs sm:text-sm font-bold text-slate-500 mt-0.5 truncate">
+            一點一滴累積你的夢想基金，輕鬆掌握每月收支平衡 ✨
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-export-json" type="button" class="toy-btn px-3.5 py-2 rounded-2xl bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-black border-2 border-white">
+          📤 匯出備份 (JSON)
+        </button>
+        <label class="toy-btn px-3.5 py-2 rounded-2xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-xs font-black border-2 border-white cursor-pointer">
+          📥 匯入還原
+          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btn-sound-toggle" type="button" class="toy-btn px-3.5 py-2 rounded-2xl bg-amber-300 hover:bg-amber-200 text-slate-900 text-xs font-black border-2 border-white flex items-center gap-1.5">
+          <span id="sound-icon">🔊</span>
+          <span id="sound-label">投幣音效：開</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. 上半部核心亮點：視覺化「夢想撲滿」存錢進度條 -->
+    <section class="brick-card p-5 sm:p-7 space-y-5 relative overflow-visible">
+      <!-- 夢想目標標題與編輯按鈕 -->
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-black">
+            <span>✨</span> <span>DREAM SAVINGS BLOCKS</span>
+          </div>
+          <h2 id="dream-title-display" class="text-xl sm:text-2xl font-black text-slate-800">
+            ✈️ 日本自由行夢想基金
+          </h2>
+          <p class="text-xs sm:text-sm font-bold text-slate-500">
+            預計達成日期：<span id="dream-deadline-display" class="text-rose-500">2027-06-30</span>
+            <span id="dream-days-left" class="ml-2 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 text-xs"></span>
+          </p>
+        </div>
+
+        <button id="btn-edit-dream" type="button" class="toy-btn px-4 py-2 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs sm:text-sm font-black border-2 border-white">
+          ✏ 編輯夢想目標
+        </button>
+      </div>
+
+      <!-- 進度百分比與金額數字摘要 -->
+      <div class="bg-amber-50/80 rounded-3xl p-4 sm:p-5 border-2 border-amber-200/80 space-y-3">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <div class="text-xs font-black text-amber-700">目前已累積夢想基金</div>
+            <div class="flex items-baseline gap-2 mt-0.5">
+              <span id="dream-saved-display" class="text-2xl sm:text-4xl font-black text-amber-600">NT$ 0</span>
+              <span class="text-xs sm:text-sm font-extrabold text-slate-400">
+                / 目標 <span id="dream-target-display" class="text-slate-600">NT$ 30,000</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="text-right">
+            <div id="dream-percent-badge" class="inline-block px-3.5 py-1 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white text-lg sm:text-2xl font-black shadow-sm">
+              0%
+            </div>
+            <div id="dream-remaining-text" class="text-xs font-extrabold text-slate-500 mt-1">
+              距離目標還差 NT$ 30,000
+            </div>
+          </div>
+        </div>
+
+        <!-- 發光積木分段進度條 -->
+        <div class="relative pt-2">
+          <div id="brick-progress-track" class="w-full h-9 sm:h-11 rounded-2xl bg-white p-1.5 border-2 border-amber-200 shadow-inner grid grid-cols-10 gap-1.5">
+            <!-- 由 JS 動態渲染 10 塊彩色馬卡龍積木塊 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 個一鍵快速投幣按鈕 -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+        <button data-coin="100" type="button" class="quick-coin-btn toy-btn relative py-3 px-4 rounded-2xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border-2 border-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5">
+          <span>🪙</span> <span>+ NT$ 100</span>
+        </button>
+        <button data-coin="500" type="button" class="quick-coin-btn toy-btn relative py-3 px-4 rounded-2xl bg-sky-100 hover:bg-sky-200 text-sky-900 border-2 border-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5">
+          <span>💰</span> <span>+ NT$ 500</span>
+        </button>
+        <button data-coin="1000" type="button" class="quick-coin-btn toy-btn relative py-3 px-4 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-900 border-2 border-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5">
+          <span>💎</span> <span>+ NT$ 1,000</span>
+        </button>
+        <button id="btn-custom-coin" type="button" class="toy-btn relative py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 border-2 border-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5">
+          <span>🪙</span> <span>存入一筆夢想金</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 四格即時財務總覽徽章 -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div class="brick-card px-4 py-3.5 bg-gradient-to-br from-white to-emerald-50/70">
+        <div class="text-xs font-black text-emerald-600">💰 本月總收入</div>
+        <div id="stat-month-income" class="text-xl sm:text-2xl font-black text-slate-800 mt-1">NT$ 0</div>
+      </div>
+      <div class="brick-card px-4 py-3.5 bg-gradient-to-br from-white to-rose-50/70">
+        <div class="text-xs font-black text-rose-500">💸 本月總支出</div>
+        <div id="stat-month-expense" class="text-xl sm:text-2xl font-black text-slate-800 mt-1">NT$ 0</div>
+      </div>
+      <div class="brick-card px-4 py-3.5 bg-gradient-to-br from-white to-sky-50/70">
+        <div class="text-xs font-black text-sky-600">⚖ 本月結餘</div>
+        <div id="stat-month-balance" class="text-xl sm:text-2xl font-black text-slate-800 mt-1">NT$ 0</div>
+      </div>
+      <div class="brick-card px-4 py-3.5 bg-gradient-to-br from-white to-amber-50/80">
+        <div class="text-xs font-black text-amber-600">🐷 夢想已存</div>
+        <div id="stat-dream-saved" class="text-xl sm:text-2xl font-black text-amber-600 mt-1">NT$ 0</div>
+      </div>
+    </section>
+
+    <!-- 3 & 4. 下半部左右雙欄：左側快速記帳與收支明細表、右側支出分類視覺化圖表 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- 下半部左側：快速記帳與收支明細表 -->
+      <section class="lg:col-span-7 space-y-5">
+        <!-- 新增收支表單 -->
+        <div class="brick-card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base sm:text-lg font-black text-slate-800">🧱 快速記一筆收支</h3>
+            <!-- 支出 / 收入切換鈕 -->
+            <div class="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200">
+              <button id="type-btn-expense" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-rose-500 text-white shadow-xs transition">
+                ➖ 支出
+              </button>
+              <button id="type-btn-income" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-black text-slate-600 hover:text-slate-900 transition">
+                ➕ 收入
+              </button>
+            </div>
+          </div>
+
+          <form id="tx-form" class="space-y-3.5">
+            <!-- 生活分類標籤（圓角積木藥丸按鈕） -->
+            <div>
+              <label class="block text-xs font-black text-slate-500 mb-1.5">選擇生活分類標籤</label>
+              <div id="category-pills" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-black text-slate-500 mb-1">金額（NT$）</label>
+                <input id="tx-amount" type="number" min="1" step="1" required placeholder="例如：180" class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 text-sm font-black text-slate-800 focus:outline-none focus:border-sky-400 bg-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-black text-slate-500 mb-1">日期</label>
+                <input id="tx-date" type="date" required class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 text-sm font-bold text-slate-800 focus:outline-none focus:border-sky-400 bg-white" />
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input id="tx-note" type="text" maxlength="40" placeholder="簡短備註（例如：午餐拉麵、捷運月票、發薪日）" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 text-xs sm:text-sm font-bold text-slate-700 focus:outline-none focus:border-sky-400 bg-white" />
+              <button type="submit" class="toy-btn px-5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white text-xs sm:text-sm font-black border-2 border-white shrink-0">
+                ＋ 新增紀錄
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 收支明細篩選與管理 -->
+        <div class="brick-card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2">
+              <h3 class="text-base sm:text-lg font-black text-slate-800">📋 每月收支明細表</h3>
+              <input id="filter-month" type="month" class="px-3 py-1.5 rounded-xl border-2 border-slate-200 text-xs font-black text-slate-700 bg-white focus:outline-none focus:border-sky-400" />
+            </div>
+
+            <!-- 全部 / 僅看收入 / 僅看支出篩選 -->
+            <div class="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-black">
+              <button data-tx-filter="ALL" type="button" class="tx-filter-btn px-3 py-1 rounded-xl bg-white text-slate-800 shadow-xs">全部</button>
+              <button data-tx-filter="income" type="button" class="tx-filter-btn px-3 py-1 rounded-xl text-slate-500">僅看收入</button>
+              <button data-tx-filter="expense" type="button" class="tx-filter-btn px-3 py-1 rounded-xl text-slate-500">僅看支出</button>
+            </div>
+          </div>
+
+          <div id="tx-list" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+      </section>
+
+      <!-- 下半部右側：支出分類視覺化圖表 -->
+      <aside class="lg:col-span-5 brick-card p-5 sm:p-6 space-y-5">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-base sm:text-lg font-black text-slate-800">🍩 本月支出分類分析</h3>
+            <p id="chart-month-subtitle" class="text-xs font-bold text-slate-400 mt-0.5">一眼看出錢花去哪裡 ✨</p>
+          </div>
+          <span id="chart-total-tag" class="px-3 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-black">
+            支出 NT$ 0
+          </span>
+        </div>
+
+        <!-- HTML5 Canvas 圓環圖（Donut Chart） -->
+        <div class="relative w-full max-w-[260px] aspect-square mx-auto flex items-center justify-center">
+          <canvas id="donut-canvas" class="w-full h-full block"></canvas>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-6">
+            <span class="text-[11px] font-black text-slate-400">本月總支出</span>
+            <span id="donut-center-amount" class="text-lg sm:text-xl font-black text-slate-800 mt-0.5">NT$ 0</span>
+          </div>
+        </div>
+
+        <!-- 分類比例長條圖清單 -->
+        <div id="category-bars-list" class="space-y-3 pt-1"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 編輯夢想目標彈窗 -->
+  <div id="dream-modal" class="hidden fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="brick-card max-w-md w-full p-6 space-y-4 border-4 border-amber-200">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-slate-800">✏ 編輯夢想撲滿目標</h3>
+        <button id="btn-close-dream-modal" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-black text-slate-600">✕</button>
+      </div>
+
+      <form id="dream-form" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-black text-slate-600 mb-1">夢想基金名稱</label>
+          <input id="input-dream-title" type="text" required maxlength="30" class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 text-sm font-black text-slate-800 focus:outline-none focus:border-amber-400" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-black text-slate-600 mb-1">目標金額（NT$）</label>
+            <input id="input-dream-target" type="number" min="100" step="100" required class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 text-sm font-black text-slate-800 focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-600 mb-1">目前已存金額（NT$）</label>
+            <input id="input-dream-saved" type="number" min="0" step="1" required class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 text-sm font-black text-slate-800 focus:outline-none focus:border-amber-400" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-black text-slate-600 mb-1">預計達成日期</label>
+          <input id="input-dream-deadline" type="date" required class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 text-sm font-bold text-slate-800 focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btn-cancel-dream-modal" type="button" class="toy-btn px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700">
+            取消
+          </button>
+          <button type="submit" class="toy-btn px-5 py-2 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white text-xs font-black">
+            儲存夢想設定
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 自訂存入夢想金彈窗 -->
+  <div id="custom-coin-modal" class="hidden fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="brick-card max-w-sm w-full p-6 space-y-4 border-4 border-amber-300">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-slate-800">🪙 存入一筆夢想金</h3>
+        <button id="btn-close-coin-modal" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-black text-slate-600">✕</button>
+      </div>
+      <form id="custom-coin-form" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-black text-slate-600 mb-1">投入金額（NT$）</label>
+          <input id="input-custom-coin" type="number" min="1" step="1" value="2000" required class="w-full px-4 py-3 rounded-2xl border-2 border-amber-300 text-lg font-black text-amber-700 focus:outline-none bg-amber-50/40" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button id="btn-cancel-coin-modal" type="button" class="toy-btn px-4 py-2 rounded-2xl bg-slate-100 text-xs font-black text-slate-700">
+            取消
+          </button>
+          <button type="submit" class="toy-btn px-5 py-2 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black">
+            投入撲滿！
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 輕量提示氣泡 -->
+  <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'dream_piggy_bank_state_v1';
+
+      // 六大生活分類標籤與馬卡龍積木色彩
+      const CATEGORIES = [
+        { id: 'food', label: '🍜 飲食餐費', short: '飲食餐費', icon: '🍜', color: '#ff6b8b', pillBg: 'bg-rose-100 text-rose-800 border-rose-200' },
+        { id: 'transport', label: '🚆 交通通勤', short: '交通通勤', icon: '🚆', color: '#38bdf8', pillBg: 'bg-sky-100 text-sky-800 border-sky-200' },
+        { id: 'shopping', label: '🛍 購物娛樂', short: '購物娛樂', icon: '🛍', color: '#a78bfa', pillBg: 'bg-purple-100 text-purple-800 border-purple-200' },
+        { id: 'home', label: '🏠 居家帳單', short: '居家帳單', icon: '🏠', color: '#fb923c', pillBg: 'bg-orange-100 text-orange-800 border-orange-200' },
+        { id: 'study', label: '📚 學習進修', short: '學習進修', icon: '📚', color: '#2dd4bf', pillBg: 'bg-teal-100 text-teal-800 border-teal-200' },
+        { id: 'salary', label: '💼 薪資/零用錢', short: '薪資/零用錢', icon: '💼', color: '#34d399', pillBg: 'bg-emerald-100 text-emerald-800 border-emerald-200' }
+      ];
+
+      // 進度條 10 塊積木的馬卡龍漸層色
+      const BLOCK_COLORS = [
+        '#ff6b8b', '#fb7185', '#fb923c', '#fbbf24', '#facc15',
+        '#34d399', '#2dd4bf', '#38bdf8', '#818cf8', '#a78bfa'
+      ];
+
+      function formatNTD(num) {
+        const val = Math.round(Number(num) || 0);
+        return `NT$ ${val.toLocaleString('zh-TW')}`;
+      }
+
+      function getTodayStr() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      const todayStr = getTodayStr();
+      const currentMonthStr = todayStr.slice(0, 7);
+
+      // 預設示範資料
+      const DEFAULT_STATE = {
+        dream: {
+          title: '✈️ 日本自由行夢想基金',
+          targetAmount: 30000,
+          savedAmount: 12500,
+          deadline: '2027-06-30'
+        },
+        transactions: [
+          { id: 'tx-1', type: 'income', category: 'salary', amount: 36000, date: `${currentMonthStr}-05`, note: '本月薪資入帳' },
+          { id: 'tx-2', type: 'expense', category: 'food', amount: 3450, date: `${currentMonthStr}-08`, note: '日常三餐與咖啡' },
+          { id: 'tx-3', type: 'expense', category: 'transport', amount: 1200, date: `${currentMonthStr}-09`, note: 'TPASS 通勤月票' },
+          { id: 'tx-4', type: 'expense', category: 'shopping', amount: 2280, date: `${currentMonthStr}-10`, note: '週末看電影與小禮物' },
+          { id: 'tx-5', type: 'expense', category: 'study', amount: 1590, date: `${currentMonthStr}-11`, note: '購買設計工具書' }
+        ]
+      };
+
+      let appState = {
+        dream: { ...DEFAULT_STATE.dream },
+        transactions: []
+      };
+
+      let selectedType = 'expense';
+      let selectedCategory = 'food';
+      let selectedMonth = currentMonthStr;
+      let txTypeFilter = 'ALL';
+      let soundEnabled = true;
+      let audioCtx = null;
+      let confettiParticles = [];
+
+      const confettiCanvas = document.getElementById('confetti-canvas');
+      const confettiCtx = confettiCanvas.getContext('2d');
+      const donutCanvas = document.getElementById('donut-canvas');
+      const donutCtx = donutCanvas.getContext('2d');
+
+      function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        const el = document.createElement('div');
+        el.className = 'px-4 py-2 rounded-2xl bg-slate-900/90 text-white text-xs sm:text-sm font-black shadow-xl transition-all duration-300 opacity-0 translate-y-2';
+        el.textContent = msg;
+        box.appendChild(el);
+        requestAnimationFrame(() => el.classList.remove('opacity-0', 'translate-y-2'));
+        setTimeout(() => {
+          el.classList.add('opacity-0', '-translate-y-2');
+          setTimeout(() => el.remove(), 300);
+        }, 2100);
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.dream && Array.isArray(parsed.transactions)) {
+              appState = parsed;
+              return;
+            }
+          }
+        } catch (err) {
+          console.warn('讀取本機儲存失敗，使用預設資料', err);
+        }
+        appState = {
+          dream: { ...DEFAULT_STATE.dream },
+          transactions: DEFAULT_STATE.transactions.map((t) => ({ ...t }))
+        };
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        } catch (err) {
+          console.error('儲存資料失敗', err);
+        }
+      }
+
+      // Web Audio API 清脆金幣叮噹聲
+      function playCoinSound() {
+        if (!soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+
+          // B5 -> E6 經典金幣雙音叮噹
+          const notes = [
+            { freq: 987.77, start: 0, dur: 0.12 },
+            { freq: 1318.51, start: 0.085, dur: 0.32 }
+          ];
+          notes.forEach((n) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(n.freq, now + n.start);
+
+            gain.gain.setValueAtTime(0.001, now + n.start);
+            gain.gain.linearRampToValueAtTime(0.11, now + n.start + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + n.start);
+            osc.stop(now + n.start + n.dur + 0.02);
+          });
+        } catch (err) {}
+      }
+
+      function playRecordPopSound() {
+        if (!soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(587.33, now);
+          osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.09);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } catch (err) {}
+      }
+
+      // 全螢幕彩色紙屑特效（達成 100% 目標）
+      function launchConfetti() {
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+        confettiParticles = [];
+
+        for (let i = 0; i < 140; i++) {
+          confettiParticles.push({
+            x: window.innerWidth * (0.2 + Math.random() * 0.6),
+            y: window.innerHeight * 0.28,
+            vx: (Math.random() - 0.5) * 15,
+            vy: -7 - Math.random() * 11,
+            size: 7 + Math.random() * 7,
+            color: BLOCK_COLORS[i % BLOCK_COLORS.length],
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.25,
+            life: 2.8 + Math.random() * 1.2
+          });
+        }
+        if (!launchConfetti._running) {
+          launchConfetti._running = true;
+          let last = performance.now();
+          const step = (now) => {
+            const dt = Math.min(0.05, (now - last) / 1000);
+            last = now;
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+            for (let i = confettiParticles.length - 1; i >= 0; i--) {
+              const p = confettiParticles[i];
+              p.life -= dt;
+              p.vy += 24 * dt;
+              p.x += p.vx;
+              p.y += p.vy;
+              p.rot += p.vRot;
+              if (p.life <= 0 || p.y > confettiCanvas.height + 30) {
+                confettiParticles.splice(i, 1);
+                continue;
+              }
+              confettiCtx.save();
+              confettiCtx.translate(p.x, p.y);
+              confettiCtx.rotate(p.rot);
+              confettiCtx.globalAlpha = Math.min(1, p.life);
+              confettiCtx.fillStyle = p.color;
+              confettiCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+              confettiCtx.restore();
+            }
+
+            if (confettiParticles.length > 0) {
+              requestAnimationFrame(step);
+            } else {
+              launchConfetti._running = false;
+            }
+          };
+          requestAnimationFrame(step);
+        }
+      }
+
+      // 在按鈕上方產生跳躍金幣動畫
+      function spawnFloatingCoin(anchorEl, amount) {
+        if (!anchorEl) return;
+        const badge = document.createElement('span');
+        badge.className = 'floating-coin px-2.5 py-0.5 rounded-full bg-amber-400 border-2 border-white text-slate-950 text-xs font-black shadow-md whitespace-nowrap';
+        badge.textContent = `🪙 +${amount.toLocaleString('zh-TW')}`;
+        anchorEl.appendChild(badge);
+        setTimeout(() => badge.remove(), 820);
+      }
+
+      // 存入夢想基金
+      function depositToDream(amount, triggerBtn = null) {
+        const addVal = Math.round(Number(amount) || 0);
+        if (addVal <= 0) return;
+
+        const prevPct = appState.dream.targetAmount > 0
+          ? (appState.dream.savedAmount / appState.dream.targetAmount) * 100
+          : 0;
+
+        appState.dream.savedAmount += addVal;
+        saveState();
+        playCoinSound();
+        spawnFloatingCoin(triggerBtn, addVal);
+        renderDreamSection();
+        renderOverviewStats();
+
+        const newPct = appState.dream.targetAmount > 0
+          ? (appState.dream.savedAmount / appState.dream.targetAmount) * 100
+          : 0;
+
+        if (prevPct < 100 && newPct >= 100) {
+          launchConfetti();
+          showToast(`🎉 太棒了！你已 100% 達成「${appState.dream.title}」目標！`);
+        } else {
+          showToast(`🪙 已投入 ${formatNTD(addVal)} 至夢想撲滿！`);
+        }
+      }
+
+      // 渲染上半部夢想撲滿區塊
+      function renderDreamSection() {
+        const { title, targetAmount, savedAmount, deadline } = appState.dream;
+        const safeTarget = Math.max(1, Number(targetAmount) || 1);
+        const safeSaved = Math.max(0, Number(savedAmount) || 0);
+        const rawPct = (safeSaved / safeTarget) * 100;
+        const displayPct = Math.min(100, Math.round(rawPct));
+        const remaining = Math.max(0, safeTarget - safeSaved);
+
+        document.getElementById('dream-title-display').textContent = title;
+        document.getElementById('dream-deadline-display').textContent = deadline || '未設定';
+        document.getElementById('dream-saved-display').textContent = formatNTD(safeSaved);
+        document.getElementById('dream-target-display').textContent = formatNTD(safeTarget);
+        document.getElementById('dream-percent-badge').textContent = `${Math.round(rawPct)}%`;
+
+        const remEl = document.getElementById('dream-remaining-text');
+        if (remaining === 0) {
+          remEl.textContent = '🎉 恭喜！夢想基金已全數達標！';
+          remEl.className = 'text-xs font-black text-emerald-600 mt-1';
+        } else {
+          remEl.textContent = `距離目標還差 ${formatNTD(remaining)}`;
+          remEl.className = 'text-xs font-extrabold text-slate-500 mt-1';
+        }
+
+        // 計算距離預計達成天數
+        const daysBadge = document.getElementById('dream-days-left');
+        if (deadline) {
+          const diffMs = new Date(`${deadline}T00:00:00`) - new Date(`${todayStr}T00:00:00`);
+          const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+          daysBadge.textContent = diffDays >= 0 ? `還有 ${diffDays} 天` : `已過期 ${Math.abs(diffDays)} 天`;
+          daysBadge.classList.remove('hidden');
+        } else {
+          daysBadge.classList.add('hidden');
+        }
+
+        // 渲染 10 塊發光積木進度條
+        const track = document.getElementById('brick-progress-track');
+        const filledBlocks = Math.floor(displayPct / 10);
+        const partialPct = (displayPct % 10) * 10;
+
+        let html = '';
+        for (let i = 0; i < 10; i++) {
+          const color = BLOCK_COLORS[i];
+          if (i < filledBlocks) {
+            html += `<div class="brick-block-seg h-full rounded-xl" style="background-color: ${color}; box-shadow: 0 0 12px ${color}66, inset 0 3px 0 rgba(255,255,255,0.55), inset 0 -3px 0 rgba(15,23,42,0.14);"></div>`;
+          } else if (i === filledBlocks && partialPct > 0) {
+            html += `
+              <div class="h-full rounded-xl bg-slate-100 overflow-hidden relative border border-slate-200/70">
+                <div class="brick-block-seg h-full rounded-xl" style="width: ${partialPct}%; background-color: ${color};"></div>
+              </div>
+            `;
+          } else {
+            html += `<div class="h-full rounded-xl bg-slate-100/90 border border-slate-200/70"></div>`;
+          }
+        }
+        track.innerHTML = html;
+      }
+
+      // 取得指定月份的收支紀錄
+      function getMonthTransactions() {
+        return appState.transactions
+          .filter((tx) => (tx.date || '').startsWith(selectedMonth))
+          .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      }
+
+      // 渲染四格即時財務總覽徽章
+      function renderOverviewStats() {
+        const monthTxs = getMonthTransactions();
+        const income = monthTxs
+          .filter((t) => t.type === 'income')
+          .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+        const expense = monthTxs
+          .filter((t) => t.type === 'expense')
+          .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+        const balance = income - expense;
+
+        document.getElementById('stat-month-income').textContent = formatNTD(income);
+        document.getElementById('stat-month-expense').textContent = formatNTD(expense);
+
+        const balEl = document.getElementById('stat-month-balance');
+        balEl.textContent = `${balance < 0 ? '-' : ''}${formatNTD(Math.abs(balance))}`;
+        balEl.className = `text-xl sm:text-2xl font-black mt-1 ${balance >= 0 ? 'text-sky-700' : 'text-rose-600'}`;
+
+        document.getElementById('stat-dream-saved').textContent = formatNTD(appState.dream.savedAmount);
+      }
+
+      // 渲染新增收支表單的分類藥丸按鈕
+      function renderCategoryPills() {
+        const container = document.getElementById('category-pills');
+        container.innerHTML = CATEGORIES.map((cat) => {
+          const isSelected = cat.id === selectedCategory;
+          return `
+            <button data-cat-id="${cat.id}" type="button" class="cat-pill-btn px-3 py-2 rounded-2xl text-xs font-black border-2 transition flex items-center gap-1.5 ${
+              isSelected
+                ? 'bg-slate-800 text-white border-slate-800 shadow-xs scale-[1.02]'
+                : `${cat.pillBg} hover:brightness-95`
+            }">
+              <span>${cat.icon}</span>
+              <span class="truncate">${cat.short}</span>
+            </button>
+          `;
+        }).join('');
+
+        container.querySelectorAll('.cat-pill-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedCategory = btn.dataset.catId;
+            renderCategoryPills();
+          });
+        });
+      }
+
+      // 渲染收支明細表
+      function renderTransactionsList() {
+        const listEl = document.getElementById('tx-list');
+        const monthTxs = getMonthTransactions();
+        const filtered = txTypeFilter === 'ALL'
+          ? monthTxs
+          : monthTxs.filter((t) => t.type === txTypeFilter);
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = `
+            <div class="text-center py-8 text-xs sm:text-sm font-bold text-slate-400 bg-slate-50/90 rounded-2xl border-2 border-dashed border-slate-200">
+              ${selectedMonth} 尚無符合篩選條件的收支紀錄，快在上方記一筆吧！✨
+            </div>
+          `;
+          return;
+        }
+
+        const catMap = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+        listEl.innerHTML = filtered.map((tx) => {
+          const cat = catMap[tx.category] || CATEGORIES[0];
+          const isIncome = tx.type === 'income';
+          return `
+            <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-slate-50/90 hover:bg-white border border-slate-200/80 transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-lg shrink-0 border-2 border-white shadow-xs" style="background-color: ${cat.color}28;">
+                  ${cat.icon}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs sm:text-sm font-black text-slate-800 truncate">${escapeHtml(tx.note || cat.short)}</span>
+                    <span class="px-2 py-0.5 rounded-lg text-[10px] font-black ${cat.pillBg} shrink-0">${cat.short}</span>
+                  </div>
+                  <div class="text-[11px] font-bold text-slate-400 mt-0.5">${escapeHtml(tx.date)}</div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2.5 shrink-0">
+                <span class="text-sm sm:text-base font-black ${isIncome ? 'text-emerald-600' : 'text-rose-500'}">
+                  ${isIncome ? '+' : '-'} ${formatNTD(tx.amount)}
+                </span>
+                <button data-del-tx="${escapeHtml(tx.id)}" type="button" class="w-7 h-7 rounded-xl bg-white hover:bg-rose-100 text-slate-400 hover:text-rose-600 text-xs font-black transition" title="刪除此筆紀錄">
+                  ✕
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('[data-del-tx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.delTx;
+            appState.transactions = appState.transactions.filter((t) => t.id !== id);
+            saveState();
+            refreshAll();
+            showToast('🗑️ 已刪除該筆收支紀錄');
+          });
+        });
+      }
+
+      // 渲染右側支出分類圓環圖與比例長條圖
+      function renderExpenseCharts() {
+        const monthExpenses = getMonthTransactions().filter((t) => t.type === 'expense');
+        const totalExpense = monthExpenses.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+        document.getElementById('chart-month-subtitle').textContent = `${selectedMonth} 消費結構分析`;
+        document.getElementById('chart-total-tag').textContent = `支出 ${formatNTD(totalExpense)}`;
+        document.getElementById('donut-center-amount').textContent = formatNTD(totalExpense);
+
+        // 依分類彙整金額
+        const totalsByCat = {};
+        monthExpenses.forEach((tx) => {
+          totalsByCat[tx.category] = (totalsByCat[tx.category] || 0) + (Number(tx.amount) || 0);
+        });
+
+        const breakdown = CATEGORIES
+          .map((cat) => {
+            const amount = totalsByCat[cat.id] || 0;
+            const pct = totalExpense > 0 ? (amount / totalExpense) * 100 : 0;
+            return { ...cat, amount, pct };
+          })
+          .filter((item) => item.amount > 0)
+          .sort((a, b) => b.amount - a.amount);
+
+        // 1. 繪製高解析度 Canvas 圓環圖
+        const parent = donutCanvas.parentElement;
+        const rect = parent.getBoundingClientRect();
+        const dim = Math.max(180, Math.floor(Math.min(rect.width, rect.height)));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        donutCanvas.width = dim * dpr;
+        donutCanvas.height = dim * dpr;
+
+        const cx = donutCanvas.width / 2;
+        const cy = donutCanvas.height / 2;
+        const radius = donutCanvas.width * 0.37;
+        const lineWidth = donutCanvas.width * 0.14;
+
+        donutCtx.clearRect(0, 0, donutCanvas.width, donutCanvas.height);
+
+        if (breakdown.length === 0 || totalExpense <= 0) {
+          donutCtx.beginPath();
+          donutCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+          donutCtx.strokeStyle = '#e2e8f0';
+          donutCtx.lineWidth = lineWidth;
+          donutCtx.stroke();
+        } else {
+          let startAngle = -Math.PI / 2;
+          breakdown.forEach((item) => {
+            const sliceAngle = (item.amount / totalExpense) * Math.PI * 2;
+            donutCtx.beginPath();
+            donutCtx.arc(cx, cy, radius, startAngle, startAngle + sliceAngle);
+            donutCtx.strokeStyle = item.color;
+            donutCtx.lineWidth = lineWidth;
+            donutCtx.lineCap = breakdown.length === 1 ? 'butt' : 'round';
+            donutCtx.stroke();
+            startAngle += sliceAngle;
+          });
+        }
+
+        // 2. 渲染右側分類比例長條圖清單
+        const barsEl = document.getElementById('category-bars-list');
+        if (breakdown.length === 0) {
+          barsEl.innerHTML = `
+            <div class="text-center py-5 text-xs font-bold text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+              本月尚無支出紀錄，圓環圖將於新增支出後自動更新 📊
+            </div>
+          `;
+          return;
+        }
+
+        barsEl.innerHTML = breakdown.map((item) => {
+          const pctRounded = Math.round(item.pct);
+          return `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs font-black">
+                <span class="flex items-center gap-1.5 text-slate-700">
+                  <span class="w-3 h-3 rounded-full inline-block" style="background-color: ${item.color};"></span>
+                  <span>${item.label}</span>
+                </span>
+                <span class="text-slate-800">
+                  ${formatNTD(item.amount)} <span class="text-slate-400 font-bold">(${pctRounded}%)</span>
+                </span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden p-0.5">
+                <div class="h-full rounded-full transition-all duration-500" style="width: ${Math.max(4, pctRounded)}%; background-color: ${item.color};"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function refreshAll() {
+        renderDreamSection();
+        renderOverviewStats();
+        renderTransactionsList();
+        renderExpenseCharts();
+      }
+
+      function bindEvents() {
+        // 投幣音效開關
+        btnSoundToggle = document.getElementById('btn-sound-toggle');
+        btnSoundToggle.addEventListener('click', () => {
+          soundEnabled = !soundEnabled;
+          document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+          document.getElementById('sound-label').textContent = soundEnabled ? '投幣音效：開' : '投幣音效：關';
+          if (soundEnabled) playCoinSound();
+        });
+
+        // 快捷投幣按鈕
+        document.querySelectorAll('.quick-coin-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const val = Number(btn.dataset.coin) || 0;
+            depositToDream(val, btn);
+          });
+        });
+
+        // 自訂金額投幣彈窗
+        const coinModal = document.getElementById('custom-coin-modal');
+        document.getElementById('btn-custom-coin').addEventListener('click', () => {
+          coinModal.classList.remove('hidden');
+          document.getElementById('input-custom-coin').focus();
+        });
+        document.getElementById('btn-close-coin-modal').addEventListener('click', () => coinModal.classList.add('hidden'));
+        document.getElementById('btn-cancel-coin-modal').addEventListener('click', () => coinModal.classList.add('hidden'));
+        document.getElementById('custom-coin-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = Number(document.getElementById('input-custom-coin').value) || 0;
+          coinModal.classList.add('hidden');
+          depositToDream(val, document.getElementById('btn-custom-coin'));
+        });
+
+        // 編輯夢想目標彈窗
+        const dreamModal = document.getElementById('dream-modal');
+        document.getElementById('btn-edit-dream').addEventListener('click', () => {
+          document.getElementById('input-dream-title').value = appState.dream.title;
+          document.getElementById('input-dream-target').value = appState.dream.targetAmount;
+          document.getElementById('input-dream-saved').value = appState.dream.savedAmount;
+          document.getElementById('input-dream-deadline').value = appState.dream.deadline || todayStr;
+          dreamModal.classList.remove('hidden');
+        });
+        document.getElementById('btn-close-dream-modal').addEventListener('click', () => dreamModal.classList.add('hidden'));
+        document.getElementById('btn-cancel-dream-modal').addEventListener('click', () => dreamModal.classList.add('hidden'));
+        document.getElementById('dream-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          appState.dream.title = document.getElementById('input-dream-title').value.trim() || '✨ 我的夢想基金';
+          appState.dream.targetAmount = Math.max(100, Number(document.getElementById('input-dream-target').value) || 30000);
+          appState.dream.savedAmount = Math.max(0, Number(document.getElementById('input-dream-saved').value) || 0);
+          appState.dream.deadline = document.getElementById('input-dream-deadline').value;
+          saveState();
+          dreamModal.classList.add('hidden');
+          refreshAll();
+          showToast('✨ 已更新夢想撲滿目標設定！');
+        });
+
+        // 支出 / 收入切換
+        const btnExp = document.getElementById('type-btn-expense');
+        const btnInc = document.getElementById('type-btn-income');
+        btnExp.addEventListener('click', () => {
+          selectedType = 'expense';
+          btnExp.className = 'px-3.5 py-1.5 rounded-xl text-xs font-black bg-rose-500 text-white shadow-xs transition';
+          btnInc.className = 'px-3.5 py-1.5 rounded-xl text-xs font-black text-slate-600 hover:text-slate-900 transition';
+          if (selectedCategory === 'salary') {
+            selectedCategory = 'food';
+            renderCategoryPills();
+          }
+        });
+        btnInc.addEventListener('click', () => {
+          selectedType = 'income';
+          btnInc.className = 'px-3.5 py-1.5 rounded-xl text-xs font-black bg-emerald-500 text-white shadow-xs transition';
+          btnExp.className = 'px-3.5 py-1.5 rounded-xl text-xs font-black text-slate-600 hover:text-slate-900 transition';
+          selectedCategory = 'salary';
+          renderCategoryPills();
+        });
+
+        // 新增收支表單送出
+        document.getElementById('tx-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const amount = Math.round(Number(document.getElementById('tx-amount').value) || 0);
+          const dateVal = document.getElementById('tx-date').value || todayStr;
+          const noteVal = document.getElementById('tx-note').value.trim();
+          if (amount <= 0) return;
+
+          appState.transactions.unshift({
+            id: `tx-${Date.now()}`,
+            type: selectedType,
+            category: selectedCategory,
+            amount,
+            date: dateVal,
+            note: noteVal
+          });
+
+          // 自動同步檢視該筆紀錄所屬月份
+          selectedMonth = dateVal.slice(0, 7);
+          document.getElementById('filter-month').value = selectedMonth;
+
+          document.getElementById('tx-amount').value = '';
+          document.getElementById('tx-note').value = '';
+          saveState();
+          playRecordPopSound();
+          refreshAll();
+          showToast(selectedType === 'income' ? `➕ 已新增收入 ${formatNTD(amount)}` : `➖ 已新增支出 ${formatNTD(amount)}`);
+        });
+
+        // 月份篩選與收支類型篩選
+        const monthInput = document.getElementById('filter-month');
+        monthInput.value = selectedMonth;
+        monthInput.addEventListener('change', () => {
+          if (monthInput.value) {
+            selectedMonth = monthInput.value;
+            refreshAll();
+          }
+        });
+
+        document.querySelectorAll('.tx-filter-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            txTypeFilter = btn.dataset.txFilter;
+            document.querySelectorAll('.tx-filter-btn').forEach((b) => {
+              const active = b.dataset.txFilter === txTypeFilter;
+              b.className = active
+                ? 'tx-filter-btn px-3 py-1 rounded-xl bg-white text-slate-800 shadow-xs'
+                : 'tx-filter-btn px-3 py-1 rounded-xl text-slate-500';
+            });
+            renderTransactionsList();
+          });
+        });
+
+        // 匯出 JSON 備份
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `dream-piggy-bank-${todayStr}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📤 已匯出夢想撲滿 JSON 備份檔！');
+        });
+
+        // 匯入還原 JSON
+        document.getElementById('input-import-json').addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const parsed = JSON.parse(ev.target.result);
+              if (parsed && parsed.dream && Array.isArray(parsed.transactions)) {
+                appState = parsed;
+                saveState();
+                refreshAll();
+                showToast('📥 已成功匯入還原備份資料！');
+              } else {
+                showToast('⚠️ 檔案格式不正確，請選擇夢想撲滿備份 JSON');
+              }
+            } catch (err) {
+              showToast('⚠️ 無法解析 JSON 檔案');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        window.addEventListener('resize', () => {
+          renderExpenseCharts();
+        });
+      }
+
+      loadState();
+      document.getElementById('tx-date').value = todayStr;
+      renderCategoryPills();
+      bindEvents();
+      refreshAll();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>🎠 夢幻樂園幸運決策轉盤</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+      background: linear-gradient(160deg, #fffbeb 0%, #fef3c7 35%, #e0f2fe 75%, #fce7f3 100%);
+      color: #1e293b;
+      overflow-x: hidden;
+    }
+
+    /* 積木立體卡片樣式 */
+    .brick-card {
+      background: rgba(255, 255, 255, 0.94);
+      border: 3px solid #ffffff;
+      border-radius: 1.75rem;
+      box-shadow:
+        0 10px 0 rgba(203, 213, 225, 0.55),
+        0 18px 36px -8px rgba(30, 58, 138, 0.14);
+    }
+
+    /* 玩具立體按鈕 */
+    .toy-btn {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease, background-color 0.15s ease;
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.16);
+      user-select: none;
+    }
+
+    .toy-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 rgba(15, 23, 42, 0.18);
+    }
+
+    .toy-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.16);
+    }
+
+    /* 中央 GO 啟動按鈕 */
+    .go-center-btn {
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease;
+      box-shadow:
+        0 6px 0 #b91c1c,
+        0 12px 24px rgba(239, 68, 68, 0.45),
+        inset 0 3px 6px rgba(255, 255, 255, 0.6);
+      user-select: none;
+    }
+
+    .go-center-btn:hover:not(:disabled) {
+      transform: translate(-50%, -50%) scale(1.07);
+    }
+
+    .go-center-btn:active:not(:disabled) {
+      transform: translate(-50%, -46%) scale(0.96);
+      box-shadow:
+        0 2px 0 #b91c1c,
+        0 6px 12px rgba(239, 68, 68, 0.35);
+    }
+
+    .go-center-btn:disabled {
+      opacity: 0.85;
+      cursor: not-allowed;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(241, 245, 249, 0.8);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-6">
+
+  <!-- 全螢幕彩色紙屑畫布 -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+  <div class="max-w-6xl mx-auto space-y-5">
+    <!-- 1. 頂部標題列 -->
+    <header class="brick-card px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-rose-400 via-amber-300 to-sky-400 flex items-center justify-center text-3xl shadow-inner border-2 border-white shrink-0">
+          🎠
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-xl sm:text-3xl font-black text-slate-800 tracking-tight truncate">
+            🎠 夢幻樂園幸運決策轉盤
+          </h1>
+          <p class="text-xs sm:text-sm font-bold text-slate-500 mt-0.5 truncate">
+            皇家旋轉木馬 · 告別選擇困難，轉出你的今日好運氣 ✨
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button id="btn-sound-toggle" type="button" class="toy-btn px-4 py-2.5 rounded-2xl bg-amber-300 hover:bg-amber-200 text-slate-900 text-xs sm:text-sm font-black flex items-center gap-1.5 border-2 border-white">
+          <span id="sound-icon">🔊</span>
+          <span id="sound-text">音效：開</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主舞台與右側控制台 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- 2. 左側主舞台：HTML5 Canvas 旋轉木馬大轉盤 -->
+      <section class="lg:col-span-7 brick-card p-5 sm:p-7 flex flex-col items-center justify-center relative">
+        <div class="w-full flex items-center justify-between mb-3">
+          <span class="px-3 py-1 rounded-full bg-rose-100 text-rose-600 text-xs font-black">
+            🎪 CAROUSEL LUCKY WHEEL
+          </span>
+          <span class="text-xs font-bold text-slate-400">
+            按 <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-600">Space</kbd> 或點中央按鈕啟動
+          </span>
+        </div>
+
+        <!-- 轉盤容器 -->
+        <div id="wheel-stage" class="relative w-full max-w-[460px] aspect-square my-2 flex items-center justify-center">
+          <canvas id="wheel-canvas" class="w-full h-full block"></canvas>
+
+          <!-- 正中央 GO! 立體啟動按鈕 -->
+          <button id="btn-spin" type="button" class="go-center-btn absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-b from-rose-400 via-rose-500 to-red-600 border-4 border-white text-white font-black text-base sm:text-xl tracking-wide flex flex-col items-center justify-center leading-tight z-10">
+            <span>🎯</span>
+            <span>GO!</span>
+          </button>
+        </div>
+
+        <div id="wheel-status-hint" class="mt-2 text-xs sm:text-sm font-extrabold text-slate-500 text-center">
+          目前共有 <span id="active-option-count" class="text-rose-500 text-base">6</span> 個幸運選項在轉盤上
+        </div>
+      </section>
+
+      <!-- 3. 右側控制台：選項管理與快捷主題包 -->
+      <aside class="lg:col-span-5 brick-card p-5 space-y-5">
+        <!-- 快捷主題包 -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm sm:text-base font-black text-slate-800">🎁 快捷主題包（一鍵套用）</h2>
+            <span class="text-[11px] font-bold text-slate-400">點擊立即載入</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button data-preset="food" type="button" class="preset-btn toy-btn px-3.5 py-2.5 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-black text-left flex items-center gap-2 border border-rose-200">
+              <span class="text-base">🍜</span>
+              <span>今天吃什麼</span>
+            </button>
+            <button data-preset="study" type="button" class="preset-btn toy-btn px-3.5 py-2.5 rounded-2xl bg-sky-100 hover:bg-sky-200 text-sky-800 text-xs font-black text-left flex items-center gap-2 border border-sky-200">
+              <span class="text-base">📚</span>
+              <span>讀書複習順序</span>
+            </button>
+            <button data-preset="weekend" type="button" class="preset-btn toy-btn px-3.5 py-2.5 rounded-2xl bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-black text-left flex items-center gap-2 border border-emerald-200">
+              <span class="text-base">🎡</span>
+              <span>週末去哪玩</span>
+            </button>
+            <button data-preset="dice" type="button" class="preset-btn toy-btn px-3.5 py-2.5 rounded-2xl bg-purple-100 hover:bg-purple-200 text-purple-800 text-xs font-black text-left flex items-center gap-2 border border-purple-200">
+              <span class="text-base">🎲</span>
+              <span>骰子點數 1~6</span>
+            </button>
+          </div>
+        </div>
+
+        <hr class="border-slate-100" />
+
+        <!-- 自訂選項管理 -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm sm:text-base font-black text-slate-800">🧱 轉盤選項清單</h2>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-shuffle" type="button" class="toy-btn px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-black">
+                🔀 打亂順序
+              </button>
+              <button id="btn-clear-all" type="button" class="toy-btn px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 text-xs font-black">
+                🧹 清空全部
+              </button>
+            </div>
+          </div>
+
+          <!-- 單筆手動新增 -->
+          <form id="add-option-form" class="flex gap-2">
+            <input id="input-new-option" type="text" maxlength="24" placeholder="輸入新選項（例如：珍奶微糖）" class="flex-1 min-w-0 px-3.5 py-2 rounded-2xl border-2 border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-sky-400 bg-white" />
+            <button type="submit" class="toy-btn px-4 py-2 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-black shrink-0">
+              ＋ 新增
+            </button>
+          </form>
+
+          <!-- 批次多行匯入折疊區 -->
+          <details class="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/80">
+            <summary class="text-xs font-black text-slate-600 cursor-pointer select-none">
+              📋 批次貼上多行文字匯入
+            </summary>
+            <div class="mt-2.5 space-y-2">
+              <textarea id="textarea-batch" rows="3" placeholder="每行輸入一個選項，例如：&#10;壽司郎&#10;麥當勞&#10;健康餐盒" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-sky-400 bg-white"></textarea>
+              <div class="flex justify-end gap-2">
+                <button id="btn-batch-append" type="button" class="toy-btn px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-black">
+                  加入現有清單
+                </button>
+                <button id="btn-batch-replace" type="button" class="toy-btn px-3 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black">
+                  覆蓋整份清單
+                </button>
+              </div>
+            </div>
+          </details>
+
+          <!-- 目前選項列表 -->
+          <div id="options-list" class="max-h-60 overflow-y-auto space-y-1.5 pr-1"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 4. 底部功能：抽籤歷史紀錄 -->
+    <section class="brick-card p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">📜</span>
+          <h2 class="text-sm sm:text-base font-black text-slate-800">最近 5 次幸運抽籤紀錄</h2>
+        </div>
+        <button id="btn-clear-history" type="button" class="text-xs font-bold text-slate-400 hover:text-rose-500 transition">
+          清除紀錄
+        </button>
+      </div>
+      <div id="history-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+    </section>
+  </div>
+
+  <!-- 中獎慶祝彈窗 -->
+  <div id="winner-modal" class="hidden fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="brick-card max-w-md w-full p-6 sm:p-7 text-center space-y-4 transform transition-all scale-100 border-4 border-amber-300">
+      <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-black">
+        <span>🎉</span> <span>恭喜轉出今日幸運決定</span> <span>🎉</span>
+      </div>
+
+      <div id="winner-badge-box" class="py-5 px-4 rounded-3xl bg-gradient-to-br from-rose-50 via-amber-50 to-sky-50 border-2 border-amber-200 shadow-inner">
+        <div class="text-3xl mb-1.5">🏆</div>
+        <div id="winner-text" class="text-2xl sm:text-3xl font-black text-slate-900 break-words">
+          拉麵
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+        <button id="btn-spin-again" type="button" class="flex-1 toy-btn py-3 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white text-sm font-black">
+          🔄 再轉一次
+        </button>
+        <button id="btn-remove-winner" type="button" class="flex-1 toy-btn py-3 px-4 rounded-2xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 text-sm font-black">
+          🗑 移除此選項
+        </button>
+      </div>
+
+      <button id="btn-close-winner" type="button" class="text-xs font-bold text-slate-400 hover:text-slate-600 pt-1">
+        關閉視窗
+      </button>
+    </div>
+  </div>
+
+  <!-- 輕量提示氣泡 -->
+  <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const OPTIONS_KEY = 'dream_park_wheel_options_v1';
+      const HISTORY_KEY = 'dream_park_wheel_history_v1';
+
+      // 馬卡龍積木配色盤（珊瑚紅、天空藍、檸檬黃、薄荷綠、薰衣草紫、蜜桃橘、櫻花粉、湖水青）
+      const MACARON_COLORS = [
+        '#ff6b8b', // 珊瑚紅
+        '#38bdf8', // 天空藍
+        '#fbbf24', // 檸檬黃
+        '#34d399', // 薄荷綠
+        '#a78bfa', // 薰衣草紫
+        '#fb923c', // 蜜桃橘
+        '#f472b6', // 櫻花粉
+        '#2dd4bf'  // 湖水青
+      ];
+
+      // 四組預設主題包
+      const PRESETS = {
+        food: ['拉麵', '咖哩飯', '牛肉麵', '義大利麵', '韓式炸雞', '健康水煮餐'],
+        study: ['網頁設計', '程式邏輯', '專題報告', '英文單字', '休息 15 分鐘'],
+        weekend: ['逛市集', '看電影', '咖啡廳看書', '爬山踏青', '在家打電動'],
+        dice: ['1', '2', '3', '4', '5', '6']
+      };
+
+      // DOM 元素
+      const wheelCanvas = document.getElementById('wheel-canvas');
+      const wheelCtx = wheelCanvas.getContext('2d');
+      const confettiCanvas = document.getElementById('confetti-canvas');
+      const confettiCtx = confettiCanvas.getContext('2d');
+
+      const btnSpin = document.getElementById('btn-spin');
+      const btnSoundToggle = document.getElementById('btn-sound-toggle');
+      const soundIcon = document.getElementById('sound-icon');
+      const soundText = document.getElementById('sound-text');
+      const activeCountEl = document.getElementById('active-option-count');
+      const optionsListEl = document.getElementById('options-list');
+      const historyListEl = document.getElementById('history-list');
+
+      const winnerModal = document.getElementById('winner-modal');
+      const winnerTextEl = document.getElementById('winner-text');
+
+      // 狀態變數
+      let options = [];
+      let history = [];
+      let soundEnabled = true;
+      let audioCtx = null;
+
+      // 轉盤物理狀態
+      let currentAngle = 0; // 弧度
+      let angularVelocity = 0; // 弧度/秒
+      let isSpinning = false;
+      let lastSectorIndex = -1;
+      let bulbPhase = 0;
+      let lastWinnerIndex = -1;
+
+      // 紙屑粒子
+      let confettiParticles = [];
+
+      function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        const el = document.createElement('div');
+        el.className = 'px-4 py-2 rounded-2xl bg-slate-900/90 text-white text-xs sm:text-sm font-black shadow-xl transition-all duration-300 opacity-0 translate-y-2';
+        el.textContent = msg;
+        box.appendChild(el);
+        requestAnimationFrame(() => {
+          el.classList.remove('opacity-0', 'translate-y-2');
+        });
+        setTimeout(() => {
+          el.classList.add('opacity-0', '-translate-y-2');
+          setTimeout(() => el.remove(), 300);
+        }, 2000);
+      }
+
+      // 讀取與儲存 localStorage
+      function loadState() {
+        try {
+          const savedOpts = localStorage.getItem(OPTIONS_KEY);
+          options = savedOpts ? JSON.parse(savedOpts) : PRESETS.food.slice();
+          if (!Array.isArray(options)) options = PRESETS.food.slice();
+        } catch (e) {
+          options = PRESETS.food.slice();
+        }
+
+        try {
+          const savedHist = localStorage.getItem(HISTORY_KEY);
+          history = savedHist ? JSON.parse(savedHist) : [];
+          if (!Array.isArray(history)) history = [];
+        } catch (e) {
+          history = [];
+        }
+      }
+
+      function saveOptions() {
+        try {
+          localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
+        } catch (e) {
+          console.warn('無法儲存選項至 localStorage', e);
+        }
+      }
+
+      function saveHistory() {
+        try {
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+        } catch (e) {
+          console.warn('無法儲存歷史紀錄至 localStorage', e);
+        }
+      }
+
+      // Web Audio API 音效合成器
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      // 棘輪撥動聲（Tick）
+      function playTickSound() {
+        if (!soundEnabled) return;
+        try {
+          ensureAudio();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(760, now);
+          osc.frequency.exponentialRampToValueAtTime(280, now + 0.035);
+
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.045);
+        } catch (e) {}
+      }
+
+      // 輕快的勝利和弦音效
+      function playWinFanfare() {
+        if (!soundEnabled) return;
+        try {
+          ensureAudio();
+          const now = audioCtx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 - E5 - G5 - C6
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const overtone = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+
+            overtone.type = 'sine';
+            overtone.frequency.setValueAtTime(freq * 2, now + idx * 0.09);
+
+            gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+            gain.gain.linearRampToValueAtTime(0.09, now + idx * 0.09 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.55);
+
+            osc.connect(gain);
+            overtone.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(now + idx * 0.09);
+            overtone.start(now + idx * 0.09);
+            osc.stop(now + idx * 0.09 + 0.6);
+            overtone.stop(now + idx * 0.09 + 0.6);
+          });
+        } catch (e) {}
+      }
+
+      // 取得目前正上方指針（-Math.PI / 2）所指的扇形索引
+      function getPointerSectorIndex(angle, count) {
+        if (count <= 0) return -1;
+        const sliceAngle = (Math.PI * 2) / count;
+        const pointerAngle = -Math.PI / 2;
+        const normalized = (((pointerAngle - angle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        return Math.floor(normalized / sliceAngle) % count;
+      }
+
+      // 繪製高解析度旋轉木馬大轉盤
+      function drawWheel() {
+        const size = wheelCanvas.width;
+        const cx = size / 2;
+        const cy = size / 2;
+        const outerRadius = size * 0.455;
+        const rimWidth = size * 0.042;
+        const innerRadius = outerRadius - rimWidth;
+
+        wheelCtx.clearRect(0, 0, size, size);
+
+        // 1. 轉盤外框底座陰影
+        wheelCtx.save();
+        wheelCtx.beginPath();
+        wheelCtx.arc(cx, cy + size * 0.012, outerRadius + size * 0.012, 0, Math.PI * 2);
+        wheelCtx.fillStyle = 'rgba(30, 41, 59, 0.14)';
+        wheelCtx.fill();
+        wheelCtx.restore();
+
+        // 2. 旋轉木馬紅白／金黃嘉年華外框圈
+        wheelCtx.save();
+        wheelCtx.beginPath();
+        wheelCtx.arc(cx, cy, outerRadius, 0, Math.PI * 2);
+        wheelCtx.fillStyle = '#f59e0b';
+        wheelCtx.fill();
+        wheelCtx.lineWidth = size * 0.01;
+        wheelCtx.strokeStyle = '#ffffff';
+        wheelCtx.stroke();
+        wheelCtx.restore();
+
+        // 3. 繪製各個馬卡龍積木扇形
+        const count = options.length;
+        if (count === 0) {
+          wheelCtx.save();
+          wheelCtx.beginPath();
+          wheelCtx.arc(cx, cy, innerRadius, 0, Math.PI * 2);
+          wheelCtx.fillStyle = '#f1f5f9';
+          wheelCtx.fill();
+          wheelCtx.fillStyle = '#64748b';
+          wheelCtx.font = `900 ${Math.round(size * 0.04)}px "Fredoka", "Noto Sans TC", sans-serif`;
+          wheelCtx.textAlign = 'center';
+          wheelCtx.textBaseline = 'middle';
+          wheelCtx.fillText('請在右側新增轉盤選項 ✨', cx, cy);
+          wheelCtx.restore();
+        } else {
+          const sliceAngle = (Math.PI * 2) / count;
+          for (let i = 0; i < count; i++) {
+            const startA = currentAngle + i * sliceAngle;
+            const endA = startA + sliceAngle;
+            const fillColor = MACARON_COLORS[i % MACARON_COLORS.length];
+
+            wheelCtx.save();
+            wheelCtx.beginPath();
+            wheelCtx.moveTo(cx, cy);
+            wheelCtx.arc(cx, cy, innerRadius, startA, endA);
+            wheelCtx.closePath();
+            wheelCtx.fillStyle = fillColor;
+            wheelCtx.fill();
+
+            // 白色積木分隔線
+            wheelCtx.lineWidth = Math.max(2, size * 0.007);
+            wheelCtx.strokeStyle = '#ffffff';
+            wheelCtx.stroke();
+
+            // 扇形文字
+            const midA = startA + sliceAngle / 2;
+            wheelCtx.translate(cx, cy);
+            wheelCtx.rotate(midA);
+
+            const fontSize = Math.max(13, Math.min(size * 0.042, (innerRadius * 0.65) / Math.max(4, options[i].length * 0.65)));
+            wheelCtx.font = `900 ${Math.round(fontSize)}px "Fredoka", "Noto Sans TC", sans-serif`;
+            wheelCtx.textAlign = 'right';
+            wheelCtx.textBaseline = 'middle';
+
+            const labelText = options[i].length > 10 ? options[i].slice(0, 9) + '…' : options[i];
+            const textRadius = innerRadius * 0.86;
+
+            // 文字深色描邊增加明亮度與易讀性
+            wheelCtx.lineWidth = Math.max(3, fontSize * 0.18);
+            wheelCtx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+            wheelCtx.strokeText(labelText, textRadius, 0);
+
+            wheelCtx.fillStyle = '#ffffff';
+            wheelCtx.fillText(labelText, textRadius, 0);
+            wheelCtx.restore();
+          }
+        }
+
+        // 4. 旋轉木馬外圈閃爍小燈泡裝飾圈
+        const bulbCount = 24;
+        const bulbRingRadius = outerRadius - rimWidth * 0.5;
+        for (let b = 0; b < bulbCount; b++) {
+          const bAngle = (b / bulbCount) * Math.PI * 2 + currentAngle * 0.25;
+          const bx = cx + Math.cos(bAngle) * bulbRingRadius;
+          const by = cy + Math.sin(bAngle) * bulbRingRadius;
+          const isLit = (b + Math.floor(bulbPhase)) % 2 === 0;
+
+          wheelCtx.save();
+          wheelCtx.beginPath();
+          wheelCtx.arc(bx, by, rimWidth * 0.26, 0, Math.PI * 2);
+          wheelCtx.fillStyle = isLit ? '#fef08a' : '#ffffff';
+          if (isLit) {
+            wheelCtx.shadowColor = '#fef08a';
+            wheelCtx.shadowBlur = 10;
+          }
+          wheelCtx.fill();
+          wheelCtx.restore();
+        }
+
+        // 5. 正上方立體紅色指針
+        const tipY = cy - innerRadius + size * 0.018;
+        const baseY = cy - outerRadius - size * 0.022;
+        const halfW = size * 0.036;
+
+        wheelCtx.save();
+        // 指針陰影
+        wheelCtx.beginPath();
+        wheelCtx.moveTo(cx, tipY + 5);
+        wheelCtx.lineTo(cx - halfW, baseY + 5);
+        wheelCtx.lineTo(cx + halfW, baseY + 5);
+        wheelCtx.closePath();
+        wheelCtx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+        wheelCtx.fill();
+
+        // 指針主體
+        wheelCtx.beginPath();
+        wheelCtx.moveTo(cx, tipY);
+        wheelCtx.lineTo(cx - halfW, baseY);
+        wheelCtx.lineTo(cx + halfW, baseY);
+        wheelCtx.closePath();
+        wheelCtx.fillStyle = '#ef4444';
+        wheelCtx.fill();
+        wheelCtx.lineWidth = Math.max(2.5, size * 0.007);
+        wheelCtx.strokeStyle = '#ffffff';
+        wheelCtx.stroke();
+
+        // 指針頂端圓鈕
+        wheelCtx.beginPath();
+        wheelCtx.arc(cx, baseY, halfW * 0.52, 0, Math.PI * 2);
+        wheelCtx.fillStyle = '#fbbf24';
+        wheelCtx.fill();
+        wheelCtx.stroke();
+        wheelCtx.restore();
+      }
+
+      // 彩帶紙屑慶祝特效
+      function launchConfetti() {
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+        confettiParticles = [];
+
+        for (let i = 0; i < 120; i++) {
+          confettiParticles.push({
+            x: window.innerWidth * 0.5 + (Math.random() - 0.5) * 160,
+            y: window.innerHeight * 0.42,
+            vx: (Math.random() - 0.5) * 14,
+            vy: -6 - Math.random() * 11,
+            size: 7 + Math.random() * 7,
+            color: MACARON_COLORS[i % MACARON_COLORS.length],
+            rotation: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.25,
+            life: 2.6 + Math.random() * 1.2
+          });
+        }
+      }
+
+      function updateAndDrawConfetti(dt) {
+        if (confettiParticles.length === 0) return;
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+        for (let i = confettiParticles.length - 1; i >= 0; i--) {
+          const p = confettiParticles[i];
+          p.life -= dt;
+          p.vy += 24 * dt;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rotation += p.vRot;
+
+          if (p.life <= 0 || p.y > confettiCanvas.height + 30) {
+            confettiParticles.splice(i, 1);
+            continue;
+          }
+
+          confettiCtx.save();
+          confettiCtx.translate(p.x, p.y);
+          confettiCtx.rotate(p.rotation);
+          confettiCtx.globalAlpha = Math.min(1, p.life);
+          confettiCtx.fillStyle = p.color;
+          confettiCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+          confettiCtx.restore();
+        }
+      }
+
+      // 啟動轉盤旋轉
+      function startSpin() {
+        if (isSpinning) return;
+        if (options.length < 2) {
+          showToast('請至少保留 2 個選項再開始轉盤唷！');
+          return;
+        }
+        ensureAudio();
+        winnerModal.classList.add('hidden');
+        isSpinning = true;
+        btnSpin.disabled = true;
+
+        // 賦予隨機高速初始角速度（約 3.2 ~ 4.8 圈/秒）
+        angularVelocity = 19 + Math.random() * 10;
+        lastSectorIndex = getPointerSectorIndex(currentAngle, options.length);
+      }
+
+      function onSpinComplete() {
+        isSpinning = false;
+        btnSpin.disabled = false;
+
+        const winIdx = getPointerSectorIndex(currentAngle, options.length);
+        if (winIdx < 0 || !options[winIdx]) return;
+
+        lastWinnerIndex = winIdx;
+        const winLabel = options[winIdx];
+
+        // 記錄最近 5 次抽籤結果
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+        history.unshift({
+          label: winLabel,
+          time: timeStr,
+          color: MACARON_COLORS[winIdx % MACARON_COLORS.length]
+        });
+        if (history.length > 5) history.length = 5;
+        saveHistory();
+        renderHistory();
+
+        // 顯示中獎彈窗與慶祝特效
+        winnerTextEl.textContent = winLabel;
+        winnerModal.classList.remove('hidden');
+        launchConfetti();
+        playWinFanfare();
+      }
+
+      // 渲染右側選項清單
+      function renderOptionsList() {
+        activeCountEl.textContent = options.length;
+        optionsListEl.innerHTML = '';
+
+        if (options.length === 0) {
+          optionsListEl.innerHTML = `
+            <div class="text-center py-6 text-xs font-bold text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+              目前沒有選項，請從上方快捷主題包或輸入框新增！
+            </div>
+          `;
+          return;
+        }
+
+        options.forEach((opt, idx) => {
+          const color = MACARON_COLORS[idx % MACARON_COLORS.length];
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-50 hover:bg-white border border-slate-200/80 transition';
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0 border border-white shadow-xs" style="background-color: ${color}"></span>
+              <span class="text-xs sm:text-sm font-extrabold text-slate-700 truncate">${escapeHtml(opt)}</span>
+            </div>
+            <button data-del-idx="${idx}" type="button" class="w-7 h-7 rounded-xl bg-white hover:bg-rose-100 text-slate-400 hover:text-rose-600 text-xs font-black transition shrink-0" title="刪除此選項">
+              ✕
+            </button>
+          `;
+          row.querySelector('button').addEventListener('click', () => {
+            if (isSpinning) return;
+            options.splice(idx, 1);
+            saveOptions();
+            renderOptionsList();
+          });
+          optionsListEl.appendChild(row);
+        });
+      }
+
+      // 渲染底部最近 5 次抽籤歷史紀錄
+      function renderHistory() {
+        historyListEl.innerHTML = '';
+        if (history.length === 0) {
+          historyListEl.innerHTML = `
+            <div class="col-span-full text-center py-4 text-xs font-bold text-slate-400 bg-slate-50/80 rounded-2xl border border-dashed border-slate-200">
+              尚無抽籤紀錄，快按下轉盤中央的「🎯 GO!」試試手氣吧！
+            </div>
+          `;
+          return;
+        }
+
+        history.forEach((entry, idx) => {
+          const card = document.createElement('div');
+          card.className = 'px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2';
+          card.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-5 h-5 rounded-lg text-[11px] font-black text-white flex items-center justify-center shrink-0" style="background-color: ${entry.color || '#ff6b8b'}">
+                ${idx + 1}
+              </span>
+              <span class="text-xs sm:text-sm font-black text-slate-800 truncate">${escapeHtml(entry.label)}</span>
+            </div>
+            <span class="text-[11px] font-bold text-slate-400 shrink-0">${escapeHtml(entry.time)}</span>
+          `;
+          historyListEl.appendChild(card);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // 自適應高解析度 Canvas
+      function resizeWheelCanvas() {
+        const stage = document.getElementById('wheel-stage');
+        const rect = stage.getBoundingClientRect();
+        const dim = Math.max(240, Math.floor(Math.min(rect.width, rect.height)));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        wheelCanvas.width = dim * dpr;
+        wheelCanvas.height = dim * dpr;
+      }
+
+      // 主動畫迴圈
+      let lastTimestamp = 0;
+      function loop(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+        lastTimestamp = timestamp;
+
+        // 燈泡閃爍速度隨旋轉加快
+        bulbPhase += dt * (isSpinning ? 14 : 3.2);
+
+        if (isSpinning) {
+          currentAngle = (currentAngle + angularVelocity * dt) % (Math.PI * 2);
+
+          // 偵測指針是否跨過扇形分隔線並播放棘輪聲
+          const sectorIdx = getPointerSectorIndex(currentAngle, options.length);
+          if (sectorIdx !== lastSectorIndex) {
+            lastSectorIndex = sectorIdx;
+            playTickSound();
+          }
+
+          // 平滑物理指數減速 + 尾段微阻尼
+          const damping = angularVelocity > 3 ? 0.985 : 0.968;
+          angularVelocity *= Math.pow(damping, dt * 60);
+
+          if (angularVelocity < 0.045) {
+            angularVelocity = 0;
+            onSpinComplete();
+          }
+        }
+
+        drawWheel();
+        updateAndDrawConfetti(dt);
+        requestAnimationFrame(loop);
+      }
+
+      // 綁定所有互動事件
+      function bindEvents() {
+        btnSpin.addEventListener('click', startSpin);
+
+        window.addEventListener('keydown', (e) => {
+          const tag = document.activeElement?.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+          if (e.code === 'Space') {
+            e.preventDefault();
+            if (!winnerModal.classList.contains('hidden')) {
+              winnerModal.classList.add('hidden');
+            }
+            startSpin();
+          }
+        });
+
+        // 音效開關
+        btnSoundToggle.addEventListener('click', () => {
+          soundEnabled = !soundEnabled;
+          soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+          soundText.textContent = soundEnabled ? '音效：開' : '音效：關';
+          if (soundEnabled) {
+            playTickSound();
+          }
+        });
+
+        // 快捷主題包
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (isSpinning) return;
+            const key = btn.dataset.preset;
+            if (PRESETS[key]) {
+              options = PRESETS[key].slice();
+              saveOptions();
+              renderOptionsList();
+              showToast(`已載入「${btn.textContent.trim()}」主題包！`);
+            }
+          });
+        });
+
+        // 單筆新增
+        document.getElementById('add-option-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (isSpinning) return;
+          const input = document.getElementById('input-new-option');
+          const val = input.value.trim();
+          if (!val) return;
+          options.push(val);
+          input.value = '';
+          saveOptions();
+          renderOptionsList();
+        });
+
+        // 批次多行匯入
+        const parseBatchLines = () => {
+          const raw = document.getElementById('textarea-batch').value;
+          return raw
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean);
+        };
+
+        document.getElementById('btn-batch-append').addEventListener('click', () => {
+          if (isSpinning) return;
+          const lines = parseBatchLines();
+          if (lines.length === 0) return;
+          options.push(...lines);
+          document.getElementById('textarea-batch').value = '';
+          saveOptions();
+          renderOptionsList();
+          showToast(`已加入 ${lines.length} 個選項！`);
+        });
+
+        document.getElementById('btn-batch-replace').addEventListener('click', () => {
+          if (isSpinning) return;
+          const lines = parseBatchLines();
+          if (lines.length === 0) return;
+          options = lines;
+          document.getElementById('textarea-batch').value = '';
+          saveOptions();
+          renderOptionsList();
+          showToast(`已更新為 ${lines.length} 個新選項！`);
+        });
+
+        // 打亂順序與清空全部
+        document.getElementById('btn-shuffle').addEventListener('click', () => {
+          if (isSpinning || options.length < 2) return;
+          for (let i = options.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [options[i], options[j]] = [options[j], options[i]];
+          }
+          saveOptions();
+          renderOptionsList();
+          showToast('🔀 已隨機打亂選項順序！');
+        });
+
+        document.getElementById('btn-clear-all').addEventListener('click', () => {
+          if (isSpinning) return;
+          options = [];
+          saveOptions();
+          renderOptionsList();
+          showToast('🧹 已清空所有轉盤選項');
+        });
+
+        // 清除抽籤紀錄
+        document.getElementById('btn-clear-history').addEventListener('click', () => {
+          history = [];
+          saveHistory();
+          renderHistory();
+        });
+
+        // 中獎彈窗按鈕
+        document.getElementById('btn-spin-again').addEventListener('click', () => {
+          winnerModal.classList.add('hidden');
+          startSpin();
+        });
+
+        document.getElementById('btn-remove-winner').addEventListener('click', () => {
+          if (lastWinnerIndex >= 0 && lastWinnerIndex < options.length) {
+            const removed = options.splice(lastWinnerIndex, 1)[0];
+            saveOptions();
+            renderOptionsList();
+            showToast(`🗑 已從轉盤移除「${removed}」`);
+          }
+          winnerModal.classList.add('hidden');
+        });
+
+        document.getElementById('btn-close-winner').addEventListener('click', () => {
+          winnerModal.classList.add('hidden');
+        });
+
+        window.addEventListener('resize', () => {
+          resizeWheelCanvas();
+          if (confettiParticles.length > 0) {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+          }
+        });
+      }
+
+      loadState();
+      resizeWheelCanvas();
+      renderOptionsList();
+      renderHistory();
+      bindEvents();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

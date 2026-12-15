@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>🐍 經典貪吃蛇大冒險 — 夢幻積木主題樂園</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+      background: linear-gradient(160deg, #fffbeb 0%, #fef3c7 35%, #e0f2fe 75%, #fce7f3 100%);
+      color: #1e293b;
+      overflow-x: hidden;
+    }
+
+    /* 積木立體卡片樣式（與夢幻主題樂園統一） */
+    .brick-card {
+      background: rgba(255, 255, 255, 0.94);
+      border: 3px solid #ffffff;
+      border-radius: 1.75rem;
+      box-shadow:
+        0 10px 0 rgba(203, 213, 225, 0.55),
+        0 18px 36px -8px rgba(30, 58, 138, 0.14);
+    }
+
+    /* 旋轉木馬嘉年華外框台 */
+    .carnival-stage {
+      background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+      border: 4px solid #ffffff;
+      border-radius: 2rem;
+      box-shadow:
+        0 12px 0 rgba(245, 158, 11, 0.28),
+        0 20px 42px -8px rgba(30, 58, 138, 0.16);
+    }
+
+    /* 玩具立體按鍵 */
+    .toy-key {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease, background-color 0.15s ease;
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.16);
+    }
+
+    .toy-key:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 rgba(15, 23, 42, 0.18);
+    }
+
+    .toy-key:active,
+    .toy-key.pressed {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.16);
+    }
+
+    canvas#game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #ecfdf5;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center p-3 sm:p-6">
+
+  <!-- 頂部標題與音效／暫停控制列 -->
+  <header class="w-full max-w-2xl brick-card px-5 py-3.5 mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3.5 min-w-0">
+      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-400 to-amber-300 flex items-center justify-center text-2xl shadow-inner border-2 border-white shrink-0">
+        🐍
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-lg sm:text-2xl font-black tracking-tight text-slate-800 truncate">
+          🎠 經典貪吃蛇大冒險
+        </h1>
+        <p class="text-xs font-bold text-slate-500 truncate">
+          夢幻積木樂園 · 嘉年華遊樂館 ✨
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btn-sound" type="button" class="toy-key px-3.5 py-2 rounded-2xl bg-amber-300 hover:bg-amber-200 border-2 border-white text-xs font-black text-slate-900 flex items-center gap-1.5">
+        <span id="sound-icon">🔊</span>
+        <span id="sound-label">音效：開</span>
+      </button>
+      <button id="btn-pause" type="button" class="toy-key px-3.5 py-2 rounded-2xl bg-sky-400 hover:bg-sky-300 border-2 border-white text-white text-xs font-black flex items-center gap-1">
+        <span id="pause-icon">⏸️</span>
+        <span id="pause-label">暫停</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 馬卡龍積木計分板列 -->
+  <section class="w-full max-w-2xl grid grid-cols-3 gap-3 mb-4">
+    <div class="brick-card px-4 py-3 flex items-center justify-between">
+      <span class="text-xs font-black text-rose-500">🍎 目前分數</span>
+      <span id="score-value" class="text-lg sm:text-2xl font-black text-slate-800">0</span>
+    </div>
+    <div class="brick-card px-4 py-3 flex items-center justify-between">
+      <span class="text-xs font-black text-amber-500">🏆 最高紀錄</span>
+      <span id="best-value" class="text-lg sm:text-2xl font-black text-slate-800">0</span>
+    </div>
+    <div class="brick-card px-4 py-3 flex items-center justify-between">
+      <span class="text-xs font-black text-emerald-600">🧱 蛇身節數</span>
+      <span id="length-value" class="text-lg sm:text-2xl font-black text-slate-800">4</span>
+    </div>
+  </section>
+
+  <!-- 遊樂園嘉年華舞台與遊戲畫布 -->
+  <main class="w-full max-w-2xl carnival-stage p-4 sm:p-5 relative">
+    <!-- 旋轉木馬閃爍小燈泡裝飾條 -->
+    <div class="flex items-center justify-between mb-3 px-1">
+      <div class="flex items-center gap-2">
+        <span class="w-3.5 h-3.5 rounded-full bg-rose-400 border-2 border-white shadow-xs inline-block"></span>
+        <span class="w-3.5 h-3.5 rounded-full bg-amber-300 border-2 border-white shadow-xs inline-block"></span>
+        <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-white shadow-xs inline-block"></span>
+        <span class="w-3.5 h-3.5 rounded-full bg-sky-400 border-2 border-white shadow-xs inline-block"></span>
+      </div>
+      <span class="px-3 py-0.5 rounded-full bg-rose-100 text-rose-600 text-[11px] font-black tracking-wider uppercase">
+        🎪 CAROUSEL SNAKE PARK · 20x20
+      </span>
+    </div>
+
+    <div class="relative w-full aspect-square max-h-[60vh] mx-auto rounded-3xl overflow-hidden border-4 border-amber-300 shadow-inner bg-emerald-50">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- 明亮毛玻璃開始 / 遊戲結束覆蓋層 -->
+      <div id="overlay-screen" class="absolute inset-0 bg-white/82 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10">
+        <div id="overlay-badge" class="px-3.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-800 text-xs font-black mb-2.5">
+          🎠 積木貪吃蛇準備出發
+        </div>
+        <h2 id="overlay-title" class="text-2xl sm:text-3xl font-black text-slate-800 mb-2">
+          經典貪吃蛇大冒險
+        </h2>
+        <p id="overlay-desc" class="text-xs sm:text-sm font-bold text-slate-500 max-w-sm mb-5 leading-relaxed">
+          操控薄荷綠積木貪吃蛇在草地棋盤上收集草莓紅蘋果！避開圍欄與自己的尾巴，挑戰樂園最高分！
+        </p>
+        <button id="btn-start" type="button" class="toy-key px-8 py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 border-2 border-white text-white font-black text-base shadow-lg">
+          🎯 開始冒險！
+        </button>
+      </div>
+    </div>
+
+    <!-- 遊樂園積木搖桿按鍵與說明 -->
+    <div class="mt-4 pt-3.5 border-t-2 border-amber-200/70 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <!-- 方向控制區 -->
+      <div class="flex flex-col items-center gap-1.5">
+        <button data-dir="UP" type="button" aria-label="向上" class="dir-btn toy-key w-12 h-11 rounded-2xl bg-sky-400 hover:bg-sky-300 border-2 border-white text-white font-black text-lg flex items-center justify-center">
+          ▲
+        </button>
+        <div class="flex items-center gap-1.5">
+          <button data-dir="LEFT" type="button" aria-label="向左" class="dir-btn toy-key w-12 h-11 rounded-2xl bg-amber-400 hover:bg-amber-300 border-2 border-white text-slate-900 font-black text-lg flex items-center justify-center">
+            ◀
+          </button>
+          <button data-dir="DOWN" type="button" aria-label="向下" class="dir-btn toy-key w-12 h-11 rounded-2xl bg-emerald-400 hover:bg-emerald-300 border-2 border-white text-white font-black text-lg flex items-center justify-center">
+            ▼
+          </button>
+          <button data-dir="RIGHT" type="button" aria-label="向右" class="dir-btn toy-key w-12 h-11 rounded-2xl bg-purple-400 hover:bg-purple-300 border-2 border-white text-white font-black text-lg flex items-center justify-center">
+            ▶
+          </button>
+        </div>
+      </div>
+
+      <!-- 說明與快捷操作 -->
+      <div class="text-center sm:text-right space-y-2.5">
+        <p class="text-xs font-bold text-slate-600">
+          鍵盤使用 <span class="px-1.5 py-0.5 rounded-lg bg-white border border-slate-200 text-rose-500 font-black">WASD</span> 或 <span class="px-1.5 py-0.5 rounded-lg bg-white border border-slate-200 text-rose-500 font-black">方向鍵</span> 轉向，<span class="px-1.5 py-0.5 rounded-lg bg-white border border-slate-200 text-sky-600 font-black">Space</span> 暫停／繼續。
+        </p>
+        <div class="flex items-center justify-center sm:justify-end gap-2">
+          <!-- 積木糖果色裝飾鈕 -->
+          <span class="w-4 h-4 rounded-full bg-rose-400 border-2 border-white shadow-xs inline-block"></span>
+          <span class="w-4 h-4 rounded-full bg-sky-400 border-2 border-white shadow-xs inline-block"></span>
+          <span class="w-4 h-4 rounded-full bg-amber-300 border-2 border-white shadow-xs inline-block"></span>
+          <button id="btn-restart" type="button" class="toy-key ml-2 px-4 py-2 rounded-2xl bg-rose-500 hover:bg-rose-400 border-2 border-white text-white text-xs font-black">
+            🔄 重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const GRID_SIZE = 20;
+      const INITIAL_SNAKE = [
+        { x: 10, y: 10 },
+        { x: 9, y: 10 },
+        { x: 8, y: 10 },
+        { x: 7, y: 10 }
+      ];
+      const BEST_SCORE_KEY = 'snake_block_arcade_best_v1';
+
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const scoreEl = document.getElementById('score-value');
+      const bestEl = document.getElementById('best-value');
+      const lengthEl = document.getElementById('length-value');
+
+      const overlayEl = document.getElementById('overlay-screen');
+      const overlayBadgeEl = document.getElementById('overlay-badge');
+      const overlayTitleEl = document.getElementById('overlay-title');
+      const overlayDescEl = document.getElementById('overlay-desc');
+      const btnStart = document.getElementById('btn-start');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnPause = document.getElementById('btn-pause');
+      const pauseIcon = document.getElementById('pause-icon');
+      const pauseLabel = document.getElementById('pause-label');
+      const btnSound = document.getElementById('btn-sound');
+      const soundIcon = document.getElementById('sound-icon');
+      const soundLabel = document.getElementById('sound-label');
+
+      // 遊樂園八音盒風 Web Audio 音效合成器
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function playTone(freq, duration = 0.12, type = 'triangle', volume = 0.065) {
+        if (!soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (err) {}
+      }
+
+      function playEatSound() {
+        playTone(659.25, 0.12, 'sine', 0.075);
+        setTimeout(() => playTone(987.77, 0.18, 'triangle', 0.075), 65);
+      }
+
+      function playTurnSound() {
+        playTone(440, 0.045, 'sine', 0.03);
+      }
+
+      function playGameOverSound() {
+        playTone(392.0, 0.16, 'triangle', 0.07);
+        setTimeout(() => playTone(329.63, 0.18, 'triangle', 0.07), 130);
+        setTimeout(() => playTone(261.63, 0.32, 'triangle', 0.07), 270);
+      }
+
+      // 遊戲狀態
+      let snake = [];
+      let direction = { x: 1, y: 0 };
+      let inputQueue = [];
+      let apple = { x: 15, y: 10 };
+      let score = 0;
+      let bestScore = Number(localStorage.getItem(BEST_SCORE_KEY) || 0);
+      let status = 'idle'; // 'idle' | 'playing' | 'paused' | 'gameover'
+      let stepTimer = 0;
+      let lastFrameTime = 0;
+      let animTime = 0;
+      let eatParticles = [];
+
+      bestEl.textContent = bestScore;
+
+      function getStepInterval() {
+        return Math.max(0.085, 0.165 - Math.floor(score / 40) * 0.01);
+      }
+
+      function spawnApple() {
+        const occupied = new Set(snake.map((seg) => `${seg.x},${seg.y}`));
+        const freeCells = [];
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            if (!occupied.has(`${x},${y}`)) {
+              freeCells.push({ x, y });
+            }
+          }
+        }
+        if (freeCells.length === 0) return false;
+        apple = freeCells[Math.floor(Math.random() * freeCells.length)];
+        return true;
+      }
+
+      function spawnEatBurst(gx, gy) {
+        const cellSize = canvas.width / GRID_SIZE;
+        const cx = (gx + 0.5) * cellSize;
+        const cy = (gy + 0.5) * cellSize;
+        const colors = ['#ff6b8b', '#fbbf24', '#38bdf8', '#a78bfa', '#34d399'];
+        for (let i = 0; i < 16; i++) {
+          const angle = (Math.PI * 2 * i) / 16 + Math.random() * 0.3;
+          const speed = 60 + Math.random() * 105;
+          eatParticles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 5 + Math.random() * 5,
+            color: colors[i % colors.length],
+            life: 0.52
+          });
+        }
+      }
+
+      function syncHud() {
+        scoreEl.textContent = score;
+        bestEl.textContent = bestScore;
+        lengthEl.textContent = snake.length;
+      }
+
+      function resetGame(autoStart = false) {
+        snake = INITIAL_SNAKE.map((p) => ({ ...p }));
+        direction = { x: 1, y: 0 };
+        inputQueue = [];
+        score = 0;
+        stepTimer = 0;
+        eatParticles = [];
+        spawnApple();
+        syncHud();
+
+        if (autoStart) {
+          status = 'playing';
+          overlayEl.classList.add('hidden');
+          pauseIcon.textContent = '⏸️';
+          pauseLabel.textContent = '暫停';
+          playTone(523.25, 0.12, 'triangle', 0.06);
+        } else {
+          status = 'idle';
+          overlayBadgeEl.textContent = '🎠 積木貪吃蛇準備出發';
+          overlayTitleEl.textContent = '經典貪吃蛇大冒險';
+          overlayDescEl.textContent = '操控薄荷綠積木貪吃蛇在草地棋盤上收集草莓紅蘋果！避開圍欄與自己的尾巴，挑戰樂園最高分！';
+          btnStart.textContent = '🎯 開始冒險！';
+          overlayEl.classList.remove('hidden');
+        }
+      }
+
+      function triggerGameOver(victory = false) {
+        status = 'gameover';
+        playGameOverSound();
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+          syncHud();
+        }
+        overlayBadgeEl.textContent = victory ? '👑 達成全樂園制霸！' : '🎈 碰壁囉！再來挑戰一局';
+        overlayTitleEl.textContent = victory ? '太厲害了，完美通關！' : `本次得分：${score} 分`;
+        overlayDescEl.textContent = `蛇身長度達到 ${snake.length} 節（樂園最高紀錄 ${bestScore} 分）。點擊下方按鈕立刻再玩一次！`;
+        btnStart.textContent = '🔄 再轉一局！';
+        overlayEl.classList.remove('hidden');
+      }
+
+      function togglePause() {
+        if (status === 'playing') {
+          status = 'paused';
+          pauseIcon.textContent = '▶️';
+          pauseLabel.textContent = '繼續';
+          overlayBadgeEl.textContent = '⏸️ 遊樂設施暫停中';
+          overlayTitleEl.textContent = '休息一下喝口果汁';
+          overlayDescEl.textContent = '按下「繼續冒險」或 Space 鍵回到草地積木棋盤！';
+          btnStart.textContent = '▶️ 繼續冒險';
+          overlayEl.classList.remove('hidden');
+        } else if (status === 'paused') {
+          status = 'playing';
+          pauseIcon.textContent = '⏸️';
+          pauseLabel.textContent = '暫停';
+          overlayEl.classList.add('hidden');
+        }
+      }
+
+      function queueDirection(nextDir) {
+        const lastPlanned = inputQueue.length > 0 ? inputQueue[inputQueue.length - 1] : direction;
+        if (nextDir.x === -lastPlanned.x && nextDir.y === -lastPlanned.y) return;
+        if (nextDir.x === lastPlanned.x && nextDir.y === lastPlanned.y) return;
+        if (inputQueue.length < 2) {
+          inputQueue.push(nextDir);
+          playTurnSound();
+        }
+      }
+
+      function stepSimulation() {
+        if (inputQueue.length > 0) {
+          direction = inputQueue.shift();
+        }
+
+        const head = snake[0];
+        const nextHead = {
+          x: head.x + direction.x,
+          y: head.y + direction.y
+        };
+
+        if (
+          nextHead.x < 0 ||
+          nextHead.x >= GRID_SIZE ||
+          nextHead.y < 0 ||
+          nextHead.y >= GRID_SIZE
+        ) {
+          triggerGameOver(false);
+          return;
+        }
+
+        const willEat = nextHead.x === apple.x && nextHead.y === apple.y;
+        const bodyToCheck = willEat ? snake : snake.slice(0, -1);
+
+        if (bodyToCheck.some((seg) => seg.x === nextHead.x && seg.y === nextHead.y)) {
+          triggerGameOver(false);
+          return;
+        }
+
+        snake.unshift(nextHead);
+
+        if (willEat) {
+          score += 10;
+          if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+          }
+          spawnEatBurst(apple.x, apple.y);
+          playEatSound();
+          syncHud();
+
+          const hasSpace = spawnApple();
+          if (!hasSpace) {
+            triggerGameOver(true);
+          }
+        } else {
+          snake.pop();
+        }
+      }
+
+      // 繪製微縮積木玩具方塊（圓潤積木角、奶油白高光與積木凸點圓鈕）
+      function drawToyBlock(px, py, size, fillColor, highlightColor, shadowColor, radius = 8) {
+        const pad = Math.max(1.5, size * 0.055);
+        const x = px + pad;
+        const y = py + pad;
+        const w = size - pad * 2;
+        const h = size - pad * 2;
+        const r = Math.min(radius, w * 0.32);
+
+        ctx.save();
+        // 柔和積木底投影
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.1)';
+        ctx.beginPath();
+        ctx.roundRect(x, y + 2, w, h, r);
+        ctx.fill();
+
+        // 積木主體
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+
+        // 底部立體陰影邊
+        ctx.fillStyle = shadowColor;
+        ctx.beginPath();
+        ctx.roundRect(x + 1, y + h - Math.max(3, h * 0.16), Math.max(0, w - 2), Math.max(3, h * 0.16), [0, 0, r, r]);
+        ctx.fill();
+
+        // 積木凸點圓鈕
+        const studR = Math.max(2.5, w * 0.2);
+        ctx.beginPath();
+        ctx.arc(x + w * 0.5, y + h * 0.45, studR, 0, Math.PI * 2);
+        ctx.fillStyle = highlightColor;
+        ctx.globalAlpha = 0.72;
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function renderGame(dt) {
+        const size = canvas.width;
+        const cell = size / GRID_SIZE;
+        ctx.clearRect(0, 0, size, size);
+
+        // 1. 夢幻樂園草地與奶油石板棋盤格底紋
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            ctx.fillStyle = (x + y) % 2 === 0 ? '#dcfce7' : '#fef9c3';
+            ctx.fillRect(x * cell, y * cell, cell, cell);
+          }
+        }
+
+        // 2. 草莓紅積木蘋果（帶發光光暈與薄荷綠葉片）
+        const pulse = 1 + Math.sin(animTime * 6) * 0.08;
+        const appleX = apple.x * cell;
+        const appleY = apple.y * cell;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(255, 107, 139, 0.65)';
+        ctx.shadowBlur = 14 * pulse;
+        const appleSize = cell * pulse;
+        const appleOffset = (cell - appleSize) * 0.5;
+        drawToyBlock(
+          appleX + appleOffset,
+          appleY + appleOffset,
+          appleSize,
+          '#ff6b8b',
+          '#ffe4e6',
+          '#e11d48',
+          cell * 0.3
+        );
+        // 蘋果小綠葉
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.ellipse(
+          appleX + cell * 0.65,
+          appleY + cell * 0.16,
+          cell * 0.15,
+          cell * 0.075,
+          -0.4,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.restore();
+
+        // 3. 薄荷綠與湖水青積木貪吃蛇身體（從尾巴往蛇頭畫）
+        for (let i = snake.length - 1; i >= 1; i--) {
+          const seg = snake[i];
+          const isAlt = i % 2 === 1;
+          drawToyBlock(
+            seg.x * cell,
+            seg.y * cell,
+            cell,
+            isAlt ? '#34d399' : '#2dd4bf',
+            '#ecfdf5',
+            isAlt ? '#059669' : '#0d9488',
+            cell * 0.28
+          );
+        }
+
+        // 4. 蛇頭、可愛大眼睛與珊瑚紅分岔蛇信
+        if (snake.length > 0) {
+          const head = snake[0];
+          const hx = head.x * cell;
+          const hy = head.y * cell;
+          const cx = hx + cell * 0.5;
+          const cy = hy + cell * 0.5;
+
+          const tongueOut = (Math.sin(animTime * 9) + 1) * 0.5;
+          const tongueLen = cell * (0.22 + tongueOut * 0.18);
+          ctx.save();
+          ctx.translate(cx, cy);
+          const angle = Math.atan2(direction.y, direction.x);
+          ctx.rotate(angle);
+
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = Math.max(2.2, cell * 0.085);
+          ctx.lineCap = 'round';
+          const startX = cell * 0.42;
+          const midX = startX + tongueLen * 0.65;
+          const tipX = startX + tongueLen;
+
+          ctx.beginPath();
+          ctx.moveTo(startX, 0);
+          ctx.lineTo(midX, 0);
+          ctx.lineTo(tipX, -cell * 0.1);
+          ctx.moveTo(midX, 0);
+          ctx.lineTo(tipX, cell * 0.1);
+          ctx.stroke();
+          ctx.restore();
+
+          // 蛇頭積木本體
+          drawToyBlock(hx, hy, cell, '#10b981', '#d1fae5', '#047857', cell * 0.32);
+
+          // 可愛大眼睛
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(angle);
+          const eyeForward = cell * 0.12;
+          const eyeSide = cell * 0.21;
+          const eyeR = Math.max(3.5, cell * 0.16);
+          const pupilR = Math.max(1.8, eyeR * 0.55);
+
+          [-eyeSide, eyeSide].forEach((ey) => {
+            ctx.beginPath();
+            ctx.arc(eyeForward, ey, eyeR, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(eyeForward + pupilR * 0.45, ey, pupilR, 0, Math.PI * 2);
+            ctx.fillStyle = '#1e293b';
+            ctx.fill();
+          });
+          ctx.restore();
+        }
+
+        // 5. 吃蘋果五彩紙屑粒子特效
+        for (let i = eatParticles.length - 1; i >= 0; i--) {
+          const p = eatParticles[i];
+          p.life -= dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.life <= 0) {
+            eatParticles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / 0.52);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.roundRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size, 3);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function resizeCanvas() {
+        const parent = canvas.parentElement;
+        const rect = parent.getBoundingClientRect();
+        const dim = Math.max(240, Math.floor(Math.min(rect.width, rect.height)));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = dim * dpr;
+        canvas.height = dim * dpr;
+      }
+
+      function gameLoop(timestamp) {
+        if (!lastFrameTime) lastFrameTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+        lastFrameTime = timestamp;
+        animTime += dt;
+
+        if (status === 'playing') {
+          stepTimer += dt;
+          const interval = getStepInterval();
+          while (stepTimer >= interval) {
+            stepTimer -= interval;
+            stepSimulation();
+            if (status !== 'playing') break;
+          }
+        }
+
+        renderGame(dt);
+        requestAnimationFrame(gameLoop);
+      }
+
+      // 事件綁定
+      btnStart.addEventListener('click', () => {
+        if (status === 'paused') {
+          togglePause();
+        } else {
+          resetGame(true);
+        }
+      });
+
+      btnRestart.addEventListener('click', () => {
+        resetGame(true);
+      });
+
+      btnPause.addEventListener('click', () => {
+        if (status === 'playing' || status === 'paused') {
+          togglePause();
+        }
+      });
+
+      btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+        soundLabel.textContent = soundEnabled ? '音效：開' : '音效：關';
+        if (soundEnabled) {
+          playTone(659.25, 0.1, 'triangle', 0.05);
+        }
+      });
+
+      const dirMap = {
+        UP: { x: 0, y: -1 },
+        DOWN: { x: 0, y: 1 },
+        LEFT: { x: -1, y: 0 },
+        RIGHT: { x: 1, y: 0 }
+      };
+
+      document.querySelectorAll('.dir-btn').forEach((btn) => {
+        const dirKey = btn.dataset.dir;
+        const pressStart = (e) => {
+          e.preventDefault();
+          btn.classList.add('pressed');
+          if (status === 'idle' || status === 'gameover') {
+            resetGame(true);
+          }
+          if (status === 'playing' && dirMap[dirKey]) {
+            queueDirection(dirMap[dirKey]);
+          }
+        };
+        const pressEnd = () => btn.classList.remove('pressed');
+
+        btn.addEventListener('pointerdown', pressStart);
+        btn.addEventListener('pointerup', pressEnd);
+        btn.addEventListener('pointerleave', pressEnd);
+        btn.addEventListener('pointercancel', pressEnd);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', ' '].includes(key)) {
+          e.preventDefault();
+        }
+
+        if (key === ' ') {
+          if (status === 'playing' || status === 'paused') {
+            togglePause();
+          } else if (status === 'idle' || status === 'gameover') {
+            resetGame(true);
+          }
+          return;
+        }
+
+        if (status === 'idle' || status === 'gameover') {
+          if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key)) {
+            resetGame(true);
+          }
+        }
+
+        if (status !== 'playing') return;
+
+        if (key === 'arrowup' || key === 'w') queueDirection(dirMap.UP);
+        else if (key === 'arrowdown' || key === 's') queueDirection(dirMap.DOWN);
+        else if (key === 'arrowleft' || key === 'a') queueDirection(dirMap.LEFT);
+        else if (key === 'arrowright' || key === 'd') queueDirection(dirMap.RIGHT);
+      });
+
+      let touchStartX = 0;
+      let touchStartY = 0;
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', (e) => {
+        if (e.changedTouches.length === 1 && status === 'playing') {
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.abs(dx) > 22 || Math.abs(dy) > 22) {
+            if (Math.abs(dx) > Math.abs(dy)) {
+              queueDirection(dx > 0 ? dirMap.RIGHT : dirMap.LEFT);
+            } else {
+              queueDirection(dy > 0 ? dirMap.DOWN : dirMap.UP);
+            }
+          }
+        }
+      }, { passive: true });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      resizeCanvas();
+      resetGame(false);
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>
